@@ -6,7 +6,7 @@ A polished, private C# photo viewer for Windows and macOS. Browse a local photo 
 
 Download the latest version from [GitHub Releases](https://github.com/Makerxm800/shuttersight/releases/latest):
 
-- **Windows 10/11 (64-bit):** `ShutterSight.exe` for a direct launch, or `ShutterSight-win-x64.zip` for the in-app updater.
+- **Windows 10/11 (64-bit):** `ShutterSight-win-x64.zip` contains the standalone `ShutterSight.exe` and is also used by the in-app updater.
 - **Mac with Apple silicon:** `ShutterSight-mac-arm64.zip`.
 - **Mac with Intel:** `ShutterSight-mac-x64.zip`.
 
