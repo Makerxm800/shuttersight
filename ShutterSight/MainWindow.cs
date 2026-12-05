@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using System.IO;
 
 namespace ShutterSight;
@@ -23,7 +24,10 @@ public sealed class MainWindow : Window
     private static readonly IBrush Sidebar = Brush.Parse("#171D2D");
 
     private readonly List<PhotoItem> _photos = new();
+    private readonly HashSet<string> _photoPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _favoritePaths = new(StringComparer.OrdinalIgnoreCase);
+    private readonly UserSettings _settings = UserSettings.Load();
+    private CancellationTokenSource? _scanCancellation;
     private readonly WrapPanel _gallery = new() { Orientation = Orientation.Horizontal };
     private readonly TextBox _searchBox = new() { Watermark = "Search photos...", MinWidth = 220, Padding = new Thickness(12, 9) };
     private readonly ComboBox _sortBox = new() { Width = 160, SelectedIndex = 0 };
@@ -40,7 +44,7 @@ public sealed class MainWindow : Window
     private readonly Border _emptyState = new();
     private bool _showFavorites;
 
-    public MainWindow()
+    public MainWindow(IEnumerable<string>? startupFiles = null)
     {
         Title = "ShutterSight";
         Width = 1380;
@@ -55,7 +59,24 @@ public sealed class MainWindow : Window
         _searchBox.TextChanged += (_, _) => RefreshGallery();
         _sortBox.SelectionChanged += (_, _) => RefreshGallery();
         KeyDown += MainWindow_KeyDown;
+        Closed += (_, _) => _scanCancellation?.Cancel();
         RefreshGallery();
+        if (_settings.RememberLastFolder && !string.IsNullOrWhiteSpace(_settings.LastFolder) && Directory.Exists(_settings.LastFolder))
+            LoadFolder(_settings.LastFolder);
+        if (startupFiles is not null)
+        {
+            var items = startupFiles.ToArray();
+            foreach (var item in items)
+            {
+                if (Directory.Exists(item)) LoadFolder(item);
+                else TryAddPhoto(item);
+            }
+            if (items.Length > 0)
+            {
+                _status.Text = $"Opened {items.Length} item{(items.Length == 1 ? "" : "s")}";
+                RefreshGallery();
+            }
+        }
     }
 
     private Control BuildLayout()
@@ -79,6 +100,7 @@ public sealed class MainWindow : Window
         barGrid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(1, GridUnitType.Star)));
         barGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
         barGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+        barGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
         var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
         var brandIcon = new Border { Width = 36, Height = 36, Background = Accent, CornerRadius = new CornerRadius(11), Child = LensMark() };
         brand.Children.Add(brandIcon);
@@ -90,9 +112,14 @@ public sealed class MainWindow : Window
         updates.Click += CheckUpdates_Click;
         Grid.SetColumn(updates, 1);
         barGrid.Children.Add(updates);
+        var settingsButton = MakeButton("⚙  Settings", quiet: true);
+        settingsButton.Margin = new Thickness(0, 0, 10, 0);
+        settingsButton.Click += Settings_Click;
+        Grid.SetColumn(settingsButton, 2);
+        barGrid.Children.Add(settingsButton);
         var add = MakeButton("＋  Add photos");
         add.Click += AddPhotos_Click;
-        Grid.SetColumn(add, 2);
+        Grid.SetColumn(add, 3);
         barGrid.Children.Add(add);
         topBar.Child = barGrid;
         root.Children.Add(topBar);
@@ -227,6 +254,7 @@ public sealed class MainWindow : Window
         _sortBox.Height = 36;
         _sortBox.Padding = new Thickness(9, 4);
         _sortBox.Background = Brushes.White;
+        _sortBox.Foreground = Ink;
         _sortBox.BorderBrush = Line;
         _sortBox.CornerRadius = new CornerRadius(8);
         _sortBox.FontSize = 12;
@@ -315,6 +343,79 @@ public sealed class MainWindow : Window
         if (folders.Count > 0) LoadFolder(folders[0].Path.LocalPath);
     }
 
+    private void Settings_Click(object? sender, RoutedEventArgs e)
+    {
+        var settingsWindow = new SettingsWindow(_settings, SaveSettings, TogglePcScan, _scanCancellation is not null);
+        settingsWindow.Show(this);
+    }
+
+    private void TogglePcScan()
+    {
+        if (_scanCancellation is not null)
+        {
+            _scanCancellation.Cancel();
+            _status.Text = "Cancelling photo scan…";
+            return;
+        }
+        _ = ScanThisPcAsync();
+    }
+
+    private async Task ScanThisPcAsync()
+    {
+        using var cancellation = new CancellationTokenSource();
+        _scanCancellation = cancellation;
+        _folderLabel.Text = "This PC";
+        _showFavorites = false;
+        UpdateHeading();
+        _status.Text = "Scanning connected local drives for photos…";
+        try
+        {
+            var progress = new Progress<string>(text => Dispatcher.UIThread.Post(() => _status.Text = text));
+            var paths = await Task.Run(() => PhotoScanner.FindPhotos(cancellation.Token, progress), cancellation.Token);
+            var added = 0;
+            foreach (var path in paths)
+            {
+                cancellation.Token.ThrowIfCancellationRequested();
+                var count = _photos.Count;
+                TryAddPhoto(path);
+                if (_photos.Count != count) added++;
+                if (added > 0 && added % 50 == 0)
+                {
+                    _status.Text = $"Loading previews… {added:N0} new photos found";
+                    RefreshGallery();
+                    await Task.Yield();
+                }
+            }
+            RefreshGallery();
+            _status.Text = paths.Count >= 2000
+                ? $"Added {added:N0} photos. Scan limit reached (2,000 files); choose a folder for a larger library."
+                : $"PC scan complete · {added:N0} new photos found";
+        }
+        catch (OperationCanceledException)
+        {
+            RefreshGallery();
+            _status.Text = "Photo scan cancelled.";
+        }
+        catch (Exception ex)
+        {
+            _status.Text = $"The photo scan stopped: {ex.Message}";
+        }
+        finally
+        {
+            _scanCancellation = null;
+        }
+    }
+
+    private void SaveSettings()
+    {
+        if (!_settings.RememberLastFolder) _settings.LastFolder = null;
+        try { _settings.Save(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _status.Text = "Settings could not be saved to your user profile.";
+        }
+    }
+
     private async void AddPhotos_Click(object? sender, RoutedEventArgs e)
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
@@ -339,14 +440,20 @@ public sealed class MainWindow : Window
     private void LoadFolder(string folder)
     {
         _photos.Clear();
+        _photoPaths.Clear();
         var name = System.IO.Path.GetFileName(folder.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
         _folderLabel.Text = string.IsNullOrWhiteSpace(name) ? folder : name;
         _status.Text = "Looking for photos…";
+        if (_settings.RememberLastFolder)
+        {
+            _settings.LastFolder = folder;
+            SaveSettings();
+        }
         try
         {
             foreach (var file in Directory.EnumerateFiles(folder, "*", new EnumerationOptions
             {
-                RecurseSubdirectories = true,
+                RecurseSubdirectories = _settings.IncludeSubfolders,
                 IgnoreInaccessible = true,
                 AttributesToSkip = FileAttributes.ReparsePoint
             }))
@@ -370,10 +477,11 @@ public sealed class MainWindow : Window
         {
             var fullPath = System.IO.Path.GetFullPath(file);
             if (!File.Exists(fullPath) || !SupportedExtensions.Contains(System.IO.Path.GetExtension(fullPath))) return;
-            if (_photos.Any(photo => string.Equals(photo.Path, fullPath, StringComparison.OrdinalIgnoreCase))) return;
+            if (_photoPaths.Contains(fullPath)) return;
             using var stream = File.OpenRead(fullPath);
-            var preview = Bitmap.DecodeToWidth(stream, 480);
+            var preview = Bitmap.DecodeToWidth(stream, 320);
             _photos.Add(new PhotoItem(fullPath, preview, _favoritePaths.Contains(fullPath)));
+            _photoPaths.Add(fullPath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
@@ -522,8 +630,15 @@ public sealed class MainWindow : Window
             var result = await UpdateService.CheckLatestAsync();
             if (result is null)
             {
-                _status.Text = "Could not check for updates. Check your internet connection.";
-                await MessageBoxAsync("ShutterSight couldn't reach the release server. Check your internet connection and try again.", "Update check failed");
+                _status.Text = "Automatic update check is unavailable for this private repository.";
+                var openReleases = await ConfirmAsync(
+                    "ShutterSight's GitHub repository is private, so this app can't query its release API without credentials. You can use a browser already signed in to GitHub to check for updates. Open the releases page?",
+                    "Automatic update check unavailable");
+                if (openReleases)
+                {
+                    try { WindowsIntegration.OpenReleasePage(); }
+                    catch (Exception ex) { await MessageBoxAsync(ex.Message, "Could not open the release page"); }
+                }
                 return;
             }
             if (!result.IsUpdateAvailable)
@@ -545,8 +660,13 @@ public sealed class MainWindow : Window
         }
         catch (Exception ex)
         {
-            _status.Text = "Update could not be installed.";
-            await MessageBoxAsync($"The update could not be installed. {ex.Message}", "Update failed");
+            _status.Text = "Update check or installation failed.";
+            var openReleases = await ConfirmAsync($"The update check or installation failed: {ex.Message}\n\nOpen ShutterSight releases in your browser?", "Update unavailable");
+            if (openReleases)
+            {
+                try { WindowsIntegration.OpenReleasePage(); }
+                catch (Exception openError) { await MessageBoxAsync(openError.Message, "Could not open the release page"); }
+            }
         }
     }
 

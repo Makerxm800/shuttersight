@@ -14,7 +14,9 @@ Unzip a Mac download and move `ShutterSight.app` to Applications or another writ
 
 ## Features
 
-- Browse a folder and its subfolders, or add individual images.
+- Browse a folder and its subfolders, add individual images, or scan connected local drives for photos (protected system folders are skipped; scan capped at 2,000 images per run).
+- Settings for remembering the last folder and including subfolders.
+- Register as a Windows photo viewer, then choose file types in Windows Default apps.
 - JPEG, PNG, BMP, GIF, TIFF, and TIF support.
 - Search by filename; sort by recently modified, name, or oldest first.
 - Save favorites locally in your user profile.
@@ -25,7 +27,7 @@ Unzip a Mac download and move `ShutterSight.app` to Applications or another writ
 
 ## Updates
 
-Choose **Check for updates** in the app to query this repository's latest GitHub release. ShutterSight checks for the package matching the current system and CPU architecture. If a newer release is available, it can download and install the Windows executable or replace the Mac app bundle, then restart. Installation needs write access to the folder containing the app. On macOS, launch ShutterSight from its `.app` bundle for in-app updates to work.
+The **Check for updates** button queries the GitHub Releases API and selects the package for the current system and CPU architecture. This repository is currently private, so a standalone app cannot authenticate to that API; when the check is blocked, ShutterSight offers to open the releases page in your signed-in browser. The in-app updater can install a release only when its API/package is reachable. Making the repository public enables anonymous update checks, but also publishes the repository's source and history. Installation needs write access to the app folder; on macOS, launch ShutterSight from its `.app` bundle.
 
 ## Build from source
 
@@ -48,7 +50,7 @@ GitHub Actions builds Windows x64 plus both Mac architectures on pushes and pull
 
 ## Privacy
 
-ShutterSight reads images from the folders you select and stores favorites in your local user profile. It does not collect analytics or upload images. The updater contacts the public GitHub Releases API only when you click **Check for updates**; downloads are from this repository's releases.
+ShutterSight reads images from the folders you select and stores favorites and settings in your local user profile. It does not collect analytics or upload images. The app contacts GitHub only when you click **Check for updates** or choose to open the releases page.
 
 ## License
 
