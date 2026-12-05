@@ -139,7 +139,8 @@ internal static class UpdateService
             $"rm -rf {ShellQuote(backupBundle)}"
         });
         await File.WriteAllTextAsync(scriptPath, script, new UTF8Encoding(false));
-        File.SetUnixFileMode(scriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (OperatingSystem.IsMacOS())
+            File.SetUnixFileMode(scriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         StartProcess("/bin/sh", scriptPath);
     }
 
