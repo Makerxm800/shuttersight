@@ -16,36 +16,37 @@ public sealed class MainWindow : Window
 {
     private static readonly HashSet<string> SupportedExtensions = new(StringComparer.OrdinalIgnoreCase)
         { ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff" };
-    private static readonly IBrush Ink = Brush.Parse("#172033");
-    private static readonly IBrush Muted = Brush.Parse("#858D9D");
-    private static readonly IBrush Accent = Brush.Parse("#6558E8");
-    private static readonly IBrush Page = Brush.Parse("#F5F6FA");
-    private static readonly IBrush Line = Brush.Parse("#E9EBF1");
-    private static readonly IBrush Sidebar = Brush.Parse("#171D2D");
+    private static IBrush Ink => ThemePalette.Parse("#172033");
+    private static IBrush Muted => ThemePalette.Parse("#858D9D");
+    private static IBrush Accent => ThemePalette.Parse("#6558E8");
+    private static IBrush Page => ThemePalette.Parse("#F5F6FA");
+    private static IBrush Line => ThemePalette.Parse("#E9EBF1");
+    private static IBrush Sidebar => ThemePalette.Parse("#171D2D");
 
     private readonly List<PhotoItem> _photos = new();
     private readonly HashSet<string> _photoPaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _favoritePaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly UserSettings _settings = UserSettings.Load();
     private CancellationTokenSource? _scanCancellation;
-    private readonly WrapPanel _gallery = new() { Orientation = Orientation.Horizontal };
-    private readonly TextBox _searchBox = new() { Watermark = "Search photos...", MinWidth = 220, Padding = new Thickness(12, 9) };
-    private readonly ComboBox _sortBox = new() { Width = 160, SelectedIndex = 0 };
-    private readonly TextBlock _pageTitle = new();
-    private readonly TextBlock _pageSubtitle = new();
-    private readonly TextBlock _resultCount = new();
-    private readonly TextBlock _folderHint = new();
-    private readonly TextBlock _status = new();
-    private readonly TextBlock _folderLabel = new();
-    private readonly TextBlock _allCount = new();
-    private readonly TextBlock _favoriteCount = new();
-    private readonly TextBlock _emptyTitle = new();
-    private readonly TextBlock _emptyDescription = new();
-    private readonly Border _emptyState = new();
+    private WrapPanel _gallery = new() { Orientation = Orientation.Horizontal };
+    private TextBox _searchBox = new() { Watermark = "Search photos...", MinWidth = 220, Padding = new Thickness(12, 9) };
+    private ComboBox _sortBox = new() { Width = 160, SelectedIndex = 0 };
+    private TextBlock _pageTitle = new();
+    private TextBlock _pageSubtitle = new();
+    private TextBlock _resultCount = new();
+    private TextBlock _folderHint = new();
+    private TextBlock _status = new();
+    private TextBlock _folderLabel = new();
+    private TextBlock _allCount = new();
+    private TextBlock _favoriteCount = new();
+    private TextBlock _emptyTitle = new();
+    private TextBlock _emptyDescription = new();
+    private Border _emptyState = new();
     private bool _showFavorites;
 
     public MainWindow(IEnumerable<string>? startupFiles = null)
     {
+        ThemePalette.SetMode(_settings.Theme);
         Title = "ShutterSight";
         Width = 1380;
         Height = 860;
@@ -56,8 +57,7 @@ public sealed class MainWindow : Window
         FontFamily = new FontFamily("Inter");
         LoadFavorites();
         Content = BuildLayout();
-        _searchBox.TextChanged += (_, _) => RefreshGallery();
-        _sortBox.SelectionChanged += (_, _) => RefreshGallery();
+        AttachGalleryHandlers();
         KeyDown += MainWindow_KeyDown;
         Closed += (_, _) => _scanCancellation?.Cancel();
         RefreshGallery();
@@ -89,7 +89,7 @@ public sealed class MainWindow : Window
 
         var topBar = new Border
         {
-            Background = Brushes.White,
+            Background = ThemePalette.Surface,
             BorderBrush = Line,
             BorderThickness = new Thickness(0, 0, 0, 1),
             Padding = new Thickness(22, 12)
@@ -105,7 +105,7 @@ public sealed class MainWindow : Window
         var brandIcon = new Border { Width = 36, Height = 36, Background = Accent, CornerRadius = new CornerRadius(11), Child = LensMark() };
         brand.Children.Add(brandIcon);
         brand.Children.Add(new TextBlock { Text = "ShutterSight", FontSize = 17, FontWeight = FontWeight.Bold, Foreground = Ink, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
-        brand.Children.Add(new Border { Background = Brush.Parse("#F0EEFF"), CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 4), Margin = new Thickness(2, 0, 0, 0), Child = new TextBlock { Text = "PHOTO LIBRARY", Foreground = Accent, FontSize = 9, FontWeight = FontWeight.Bold } });
+        brand.Children.Add(new Border { Background = ThemePalette.Parse("#F0EEFF"), CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 4), Margin = new Thickness(2, 0, 0, 0), Child = new TextBlock { Text = "PHOTO LIBRARY", Foreground = Accent, FontSize = 9, FontWeight = FontWeight.Bold } });
         barGrid.Children.Add(brand);
         var updates = MakeButton("↻  Check for updates", quiet: true);
         updates.Margin = new Thickness(0, 0, 10, 0);
@@ -144,7 +144,7 @@ public sealed class MainWindow : Window
         panel.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
         panel.RowDefinitions.Add(new RowDefinition(new GridLength(1, GridUnitType.Star)));
         panel.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-        var section = new TextBlock { Text = "YOUR SPACE", Foreground = Brush.Parse("#727D95"), FontSize = 10, FontWeight = FontWeight.Bold, Margin = new Thickness(25, 27, 0, 19) };
+        var section = new TextBlock { Text = "YOUR SPACE", Foreground = ThemePalette.Parse("#727D95"), FontSize = 10, FontWeight = FontWeight.Bold, Margin = new Thickness(25, 27, 0, 19) };
         Grid.SetRow(section, 0);
         panel.Children.Add(section);
         var all = SidebarButton("▦", "All photos", _allCount, "#BEB7FF");
@@ -157,14 +157,14 @@ public sealed class MainWindow : Window
         panel.Children.Add(favorites);
 
         var device = new StackPanel { Margin = new Thickness(25, 0, 20, 24), Spacing = 7 };
-        device.Children.Add(new Border { Height = 1, Background = Brush.Parse("#2B3347"), Margin = new Thickness(0, 0, 0, 10) });
-        device.Children.Add(new TextBlock { Text = "●  ON THIS DEVICE", Foreground = Brush.Parse("#727D95"), FontSize = 10, FontWeight = FontWeight.Bold });
+        device.Children.Add(new Border { Height = 1, Background = ThemePalette.Parse("#2B3347"), Margin = new Thickness(0, 0, 0, 10) });
+        device.Children.Add(new TextBlock { Text = "●  ON THIS DEVICE", Foreground = ThemePalette.Parse("#727D95"), FontSize = 10, FontWeight = FontWeight.Bold });
         _folderLabel.Text = "No folder selected";
-        _folderLabel.Foreground = Brush.Parse("#D7DCE7");
+        _folderLabel.Foreground = ThemePalette.Parse("#D7DCE7");
         _folderLabel.FontSize = 12;
         _folderLabel.TextTrimming = TextTrimming.CharacterEllipsis;
         device.Children.Add(_folderLabel);
-        device.Children.Add(new TextBlock { Text = "Your photos stay private.", Foreground = Brush.Parse("#778198"), FontSize = 11 });
+        device.Children.Add(new TextBlock { Text = "Your photos stay private.", Foreground = ThemePalette.Parse("#778198"), FontSize = 11 });
         Grid.SetRow(device, 4);
         panel.Children.Add(device);
         return panel;
@@ -176,11 +176,11 @@ public sealed class MainWindow : Window
         content.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(34)));
         content.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
         content.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-        content.Children.Add(new TextBlock { Text = glyph, Foreground = Brush.Parse(glyphColor), FontSize = 18, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
+        content.Children.Add(new TextBlock { Text = glyph, Foreground = ThemePalette.Parse(glyphColor), FontSize = 18, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
         var text = new TextBlock { Text = label, Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeight.SemiBold, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
         Grid.SetColumn(text, 1);
         content.Children.Add(text);
-        count.Foreground = Brush.Parse("#AEB8CE");
+        count.Foreground = ThemePalette.Parse("#AEB8CE");
         count.FontSize = 11;
         count.Margin = new Thickness(9, 1, 0, 0);
         count.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
@@ -193,7 +193,7 @@ public sealed class MainWindow : Window
             Margin = new Thickness(14, 2),
             Padding = new Thickness(0),
             HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-            Background = Brush.Parse("#302B51"),
+            Background = ThemePalette.Parse("#302B51"),
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(10),
             Cursor = new Cursor(StandardCursorType.Hand)
@@ -225,7 +225,7 @@ public sealed class MainWindow : Window
         _searchBox.Width = 255;
         _searchBox.Height = 42;
         _searchBox.VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center;
-        _searchBox.Background = Brushes.White;
+        _searchBox.Background = ThemePalette.Surface;
         _searchBox.BorderBrush = Line;
         _searchBox.BorderThickness = new Thickness(1);
         _searchBox.CornerRadius = new CornerRadius(10);
@@ -243,17 +243,17 @@ public sealed class MainWindow : Window
         var filterLabels = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Spacing = 7 };
         _resultCount.FontSize = 12;
         _resultCount.FontWeight = FontWeight.SemiBold;
-        _resultCount.Foreground = Brush.Parse("#596274");
+        _resultCount.Foreground = ThemePalette.Parse("#596274");
         filterLabels.Children.Add(_resultCount);
         _folderHint.FontSize = 12;
-        _folderHint.Foreground = Brush.Parse("#9AA1AE");
+        _folderHint.Foreground = ThemePalette.Parse("#9AA1AE");
         filterLabels.Children.Add(_folderHint);
         filter.Children.Add(filterLabels);
         _sortBox.ItemsSource = new[] { "Recently modified", "Name A–Z", "Oldest first" };
         _sortBox.SelectedIndex = 0;
         _sortBox.Height = 36;
         _sortBox.Padding = new Thickness(9, 4);
-        _sortBox.Background = Brushes.White;
+        _sortBox.Background = ThemePalette.Surface;
         _sortBox.Foreground = Ink;
         _sortBox.BorderBrush = Line;
         _sortBox.CornerRadius = new CornerRadius(8);
@@ -283,11 +283,11 @@ public sealed class MainWindow : Window
         choose.Margin = new Thickness(0, 12, 0, 0);
         choose.Click += OpenFolder_Click;
         var emptyContent = new StackPanel { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Spacing = 8 };
-        emptyContent.Children.Add(new Border { Width = 82, Height = 82, CornerRadius = new CornerRadius(25), Background = Brush.Parse("#ECEAFF"), Child = LensMark(Brush.Parse("#6558E8")), Margin = new Thickness(0, 0, 0, 8) });
+        emptyContent.Children.Add(new Border { Width = 82, Height = 82, CornerRadius = new CornerRadius(25), Background = ThemePalette.Parse("#ECEAFF"), Child = LensMark(ThemePalette.Parse("#6558E8")), Margin = new Thickness(0, 0, 0, 8) });
         emptyContent.Children.Add(_emptyTitle);
         emptyContent.Children.Add(_emptyDescription);
         emptyContent.Children.Add(choose);
-        emptyContent.Children.Add(new TextBlock { Text = "Your library stays on this device.", FontSize = 11, Foreground = Brush.Parse("#9AA1AE"), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, Margin = new Thickness(0, 7, 0, 0) });
+        emptyContent.Children.Add(new TextBlock { Text = "Your library stays on this device.", FontSize = 11, Foreground = ThemePalette.Parse("#9AA1AE"), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center, Margin = new Thickness(0, 7, 0, 0) });
         _emptyState.Child = emptyContent;
         _emptyState.Background = Page;
         _emptyState.IsVisible = true;
@@ -298,9 +298,9 @@ public sealed class MainWindow : Window
         var footer = new Grid { Margin = new Thickness(0, 12, 0, 0) };
         _status.Text = "Ready when you are";
         _status.FontSize = 11;
-        _status.Foreground = Brush.Parse("#9AA1AE");
+        _status.Foreground = ThemePalette.Parse("#9AA1AE");
         footer.Children.Add(_status);
-        var privacy = new TextBlock { Text = "PRIVATE BY DESIGN  ·  NO TRACKING", Foreground = Brush.Parse("#A8ADBA"), FontSize = 9, FontWeight = FontWeight.Bold, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+        var privacy = new TextBlock { Text = "PRIVATE BY DESIGN  ·  NO TRACKING", Foreground = ThemePalette.Parse("#A8ADBA"), FontSize = 9, FontWeight = FontWeight.Bold, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
         footer.Children.Add(privacy);
         Grid.SetRow(footer, 3);
         container.Children.Add(footer);
@@ -318,11 +318,12 @@ public sealed class MainWindow : Window
 
     private static Button MakeButton(string label, bool quiet = false)
     {
-        return new Button
+        var normalBackground = quiet ? ThemePalette.Surface : Accent;
+        var button = new Button
         {
             Content = label,
             Padding = new Thickness(15, 10),
-            Background = quiet ? Brushes.White : Accent,
+            Background = normalBackground,
             Foreground = quiet ? Ink : Brushes.White,
             BorderBrush = quiet ? Line : Accent,
             BorderThickness = new Thickness(quiet ? 1 : 0),
@@ -331,6 +332,9 @@ public sealed class MainWindow : Window
             FontWeight = FontWeight.SemiBold,
             Cursor = new Cursor(StandardCursorType.Hand)
         };
+        button.PointerEntered += (_, _) => button.Background = quiet ? ThemePalette.SurfaceHover : ThemePalette.AccentHover;
+        button.PointerExited += (_, _) => button.Background = normalBackground;
+        return button;
     }
 
     private async void OpenFolder_Click(object? sender, RoutedEventArgs e)
@@ -409,11 +413,48 @@ public sealed class MainWindow : Window
     private void SaveSettings()
     {
         if (!_settings.RememberLastFolder) _settings.LastFolder = null;
+        var wasDark = ThemePalette.IsDark;
+        ThemePalette.SetMode(_settings.Theme);
         try { _settings.Save(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _status.Text = "Settings could not be saved to your user profile.";
         }
+
+        if (wasDark != ThemePalette.IsDark) RebuildForTheme();
+    }
+
+    private void AttachGalleryHandlers()
+    {
+        _searchBox.TextChanged += (_, _) => RefreshGallery();
+        _sortBox.SelectionChanged += (_, _) => RefreshGallery();
+    }
+
+    private void RebuildForTheme()
+    {
+        var search = _searchBox.Text;
+        var sortIndex = _sortBox.SelectedIndex;
+        _gallery = new WrapPanel { Orientation = Orientation.Horizontal };
+        _searchBox = new TextBox { Watermark = "Search photos...", MinWidth = 220, Padding = new Thickness(12, 9) };
+        _sortBox = new ComboBox { Width = 160, SelectedIndex = 0 };
+        _pageTitle = new TextBlock();
+        _pageSubtitle = new TextBlock();
+        _resultCount = new TextBlock();
+        _folderHint = new TextBlock();
+        _status = new TextBlock();
+        _folderLabel = new TextBlock();
+        _allCount = new TextBlock();
+        _favoriteCount = new TextBlock();
+        _emptyTitle = new TextBlock();
+        _emptyDescription = new TextBlock();
+        _emptyState = new Border();
+        Background = Page;
+        Content = BuildLayout();
+        _searchBox.Text = search;
+        _sortBox.SelectedIndex = sortIndex;
+        AttachGalleryHandlers();
+        UpdateHeading();
+        RefreshGallery();
     }
 
     private async void AddPhotos_Click(object? sender, RoutedEventArgs e)
@@ -537,8 +578,8 @@ public sealed class MainWindow : Window
             Width = 218,
             Height = 235,
             Margin = new Thickness(8),
-            Background = Brushes.White,
-            BorderBrush = Brush.Parse("#ECEEF3"),
+            Background = ThemePalette.Surface,
+            BorderBrush = ThemePalette.Parse("#ECEEF3"),
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(14),
             Cursor = new Cursor(StandardCursorType.Hand)
@@ -546,7 +587,7 @@ public sealed class MainWindow : Window
         var layout = new Grid();
         layout.RowDefinitions.Add(new RowDefinition(new GridLength(164)));
         layout.RowDefinitions.Add(new RowDefinition(new GridLength(1, GridUnitType.Star)));
-        var imageBorder = new Border { Background = Brush.Parse("#ECEEF3"), CornerRadius = new CornerRadius(13, 13, 0, 0), ClipToBounds = true };
+        var imageBorder = new Border { Background = ThemePalette.Parse("#ECEEF3"), CornerRadius = new CornerRadius(13, 13, 0, 0), ClipToBounds = true };
         imageBorder.Child = new Image { Source = photo.Preview, Stretch = Stretch.UniformToFill };
         layout.Children.Add(imageBorder);
         var details = new Grid { Margin = new Thickness(12, 7, 9, 6) };
@@ -559,8 +600,8 @@ public sealed class MainWindow : Window
         var heart = new Button
         {
             Content = photo.IsFavorite ? "♥" : "♡",
-            Foreground = Brush.Parse("#6558E8"),
-            Background = Brush.Parse("#F5F3FF"),
+            Foreground = ThemePalette.Parse("#6558E8"),
+            Background = ThemePalette.Parse("#F5F3FF"),
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(16),
             Width = 30,
@@ -672,7 +713,7 @@ public sealed class MainWindow : Window
 
     private async Task<bool> ConfirmAsync(string message, string title)
     {
-        var dialog = new Window { Title = title, Width = 480, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Background = Brushes.White };
+        var dialog = new Window { Title = title, Width = 480, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Background = ThemePalette.Surface };
         var content = new StackPanel { Spacing = 18 };
         content.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Foreground = Ink, FontSize = 13 });
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, Spacing = 10 };
@@ -689,7 +730,7 @@ public sealed class MainWindow : Window
 
     private async Task MessageBoxAsync(string message, string title)
     {
-        var dialog = new Window { Title = title, Width = 440, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Background = Brushes.White };
+        var dialog = new Window { Title = title, Width = 440, SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner, CanResize = false, Background = ThemePalette.Surface };
         var content = new StackPanel { Spacing = 18 };
         content.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Foreground = Ink, FontSize = 13 });
         var okay = MakeButton("Got it");

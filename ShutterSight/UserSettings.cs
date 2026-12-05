@@ -7,6 +7,7 @@ internal sealed class UserSettings
 {
     public bool RememberLastFolder { get; set; }
     public bool IncludeSubfolders { get; set; } = true;
+    public string Theme { get; set; } = "System";
     public string? LastFolder { get; set; }
 
     private static string FilePath => System.IO.Path.Combine(

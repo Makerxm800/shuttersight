@@ -35,8 +35,8 @@ internal sealed class ViewerWindow : Window
         MinWidth = 720;
         MinHeight = 480;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Brush.Parse("#111522");
-        Foreground = Brushes.White;
+        Background = ThemePalette.Parse("#111522");
+        Foreground = ThemePalette.Parse("#E6E9F1");
         var transforms = new TransformGroup();
         transforms.Children.Add(_scale);
         transforms.Children.Add(_rotation);
@@ -55,12 +55,12 @@ internal sealed class ViewerWindow : Window
 
     private Control BuildLayout()
     {
-        var root = new Grid { Background = Brush.Parse("#111522") };
+        var root = new Grid { Background = ThemePalette.Parse("#111522") };
         root.RowDefinitions.Add(new RowDefinition(new GridLength(62)));
         root.RowDefinitions.Add(new RowDefinition(new GridLength(1, GridUnitType.Star)));
         root.RowDefinitions.Add(new RowDefinition(new GridLength(58)));
 
-        var header = new Border { Background = Brush.Parse("#181D2A"), BorderBrush = Brush.Parse("#2B3040"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(22, 10) };
+        var header = new Border { Background = ThemePalette.Parse("#181D2A"), BorderBrush = ThemePalette.Parse("#2B3040"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(22, 10) };
         var headerGrid = new Grid();
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(1, GridUnitType.Star)));
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
@@ -70,7 +70,7 @@ internal sealed class ViewerWindow : Window
         _title.TextTrimming = TextTrimming.CharacterEllipsis;
         nameStack.Children.Add(_title);
         _path.FontSize = 10;
-        _path.Foreground = Brush.Parse("#8991A3");
+        _path.Foreground = ThemePalette.Parse("#8991A3");
         _path.TextTrimming = TextTrimming.CharacterEllipsis;
         nameStack.Children.Add(_path);
         headerGrid.Children.Add(nameStack);
@@ -78,7 +78,7 @@ internal sealed class ViewerWindow : Window
         var favorite = ViewerButton("♡", 40);
         _favoriteGlyph.Text = "♡";
         _favoriteGlyph.FontSize = 18;
-        _favoriteGlyph.Foreground = Brush.Parse("#F2A9C5");
+        _favoriteGlyph.Foreground = ThemePalette.Parse("#F2A9C5");
         favorite.Content = _favoriteGlyph;
         favorite.Click += Favorite_Click;
         actions.Children.Add(favorite);
@@ -99,7 +99,7 @@ internal sealed class ViewerWindow : Window
         header.Child = headerGrid;
         root.Children.Add(header);
 
-        var imageArea = new Grid { Background = Brush.Parse("#111522"), ClipToBounds = true };
+        var imageArea = new Grid { Background = ThemePalette.Parse("#111522"), ClipToBounds = true };
         imageArea.Children.Add(_image);
         var previous = ViewerButton("‹", 44);
         previous.Height = 52;
@@ -118,12 +118,12 @@ internal sealed class ViewerWindow : Window
         Grid.SetRow(imageArea, 1);
         root.Children.Add(imageArea);
 
-        var footer = new Border { Background = Brush.Parse("#181D2A"), BorderBrush = Brush.Parse("#2B3040"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(22, 8) };
+        var footer = new Border { Background = ThemePalette.Parse("#181D2A"), BorderBrush = ThemePalette.Parse("#2B3040"), BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(22, 8) };
         var footerGrid = new Grid();
         footerGrid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(1, GridUnitType.Star)));
         footerGrid.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
         footerGrid.ColumnDefinitions.Add(new ColumnDefinition(new GridLength(1, GridUnitType.Star)));
-        _details.Foreground = Brush.Parse("#A2A9B8");
+        _details.Foreground = ThemePalette.Parse("#A2A9B8");
         _details.FontSize = 11;
         _details.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
         footerGrid.Children.Add(_details);
@@ -131,7 +131,7 @@ internal sealed class ViewerWindow : Window
         var prevText = ViewerButton("Previous", 84);
         prevText.Click += (_, _) => MoveTo(_index - 1);
         navigation.Children.Add(prevText);
-        _counter.Foreground = Brush.Parse("#DDE1EA");
+        _counter.Foreground = ThemePalette.Parse("#DDE1EA");
         _counter.FontSize = 11;
         _counter.MinWidth = 55;
         _counter.TextAlignment = TextAlignment.Center;
@@ -142,7 +142,7 @@ internal sealed class ViewerWindow : Window
         navigation.Children.Add(nextText);
         Grid.SetColumn(navigation, 1);
         footerGrid.Children.Add(navigation);
-        var keyboardHint = new TextBlock { Text = "Scroll to zoom  ·  ← → to navigate  ·  Esc to close", Foreground = Brush.Parse("#80889A"), FontSize = 10, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+        var keyboardHint = new TextBlock { Text = "Scroll to zoom  ·  ← → to navigate  ·  Esc to close", Foreground = ThemePalette.Parse("#80889A"), FontSize = 10, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
         Grid.SetColumn(keyboardHint, 2);
         footerGrid.Children.Add(keyboardHint);
         footer.Child = footerGrid;
@@ -153,19 +153,23 @@ internal sealed class ViewerWindow : Window
 
     private static Button ViewerButton(string text, double width)
     {
-        return new Button
+        var normalBackground = ThemePalette.Parse("#242A3A");
+        var button = new Button
         {
             Content = text,
             Width = width,
             Height = 36,
             Padding = new Thickness(10, 4),
-            Background = Brush.Parse("#242A3A"),
-            Foreground = Brush.Parse("#E6E9F1"),
+            Background = normalBackground,
+            Foreground = ThemePalette.Parse("#E6E9F1"),
             BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(8),
             FontSize = 13,
             Cursor = new Cursor(StandardCursorType.Hand)
         };
+        button.PointerEntered += (_, _) => button.Background = ThemePalette.SurfaceHover;
+        button.PointerExited += (_, _) => button.Background = normalBackground;
+        return button;
     }
 
     private PhotoItem Current => _photos[_index];

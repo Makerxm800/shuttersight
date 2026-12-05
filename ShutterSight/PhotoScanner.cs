@@ -8,7 +8,7 @@ internal static class PhotoScanner
     private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
         { ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff" };
     private static readonly HashSet<string> ProtectedRootFolders = new(StringComparer.OrdinalIgnoreCase)
-        { "$Recycle.Bin", "System Volume Information", "Windows", "Program Files", "Program Files (x86)", "ProgramData", "Recovery", "PerfLogs" };
+        { "$Recycle.Bin", "System Volume Information", "Windows", "Program Files", "Program Files (x86)", "ProgramData", "Recovery", "PerfLogs", "Library" };
 
     public static List<string> FindPhotos(CancellationToken cancellationToken, IProgress<string> progress)
     {

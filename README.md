@@ -15,7 +15,7 @@ Unzip a Mac download and move `ShutterSight.app` to Applications or another writ
 ## Features
 
 - Browse a folder and its subfolders, add individual images, or scan connected local drives for photos (protected system folders are skipped; scan capped at 2,000 images per run).
-- Settings for remembering the last folder and including subfolders.
+- Settings for system-default, light, or dark theme; remembering the last folder; and including subfolders.
 - Register as a Windows photo viewer, then choose file types in Windows Default apps.
 - JPEG, PNG, BMP, GIF, TIFF, and TIF support.
 - Search by filename; sort by recently modified, name, or oldest first.
