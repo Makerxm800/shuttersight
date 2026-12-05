@@ -1,0 +1,10 @@
+# .NET build output
+**/bin/
+**/obj/
+publish/
+bundle/
+*.user
+*.suo
+
+# Release packages
+ShutterSight-*.zip

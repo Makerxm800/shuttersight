@@ -1,0 +1,130 @@
+name: Build Windows and macOS apps
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish Windows x64 app
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_NAME -match '^v') { $env:GITHUB_REF_NAME -replace '^v', '' } else { '1.0.0' }
+          dotnet publish ShutterSight/ShutterSight.csproj `
+            --configuration Release --runtime win-x64 --self-contained true `
+            --output publish/win-x64 -p:Version=$version `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true -p:DebugType=None
+          Compress-Archive -Path publish/win-x64/ShutterSight.exe -DestinationPath ShutterSight-win-x64.zip -Force
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-win-x64
+          path: |
+            publish/win-x64/ShutterSight.exe
+            ShutterSight-win-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  macos:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: osx-arm64
+            asset: mac-arm64
+          - rid: osx-x64
+            asset: mac-x64
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish macOS app bundle
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [ "$version" = "$GITHUB_REF_NAME" ]; then version="1.0.0"; fi
+          dotnet publish ShutterSight/ShutterSight.csproj \
+            --configuration Release --runtime "${{ matrix.rid }}" --self-contained true \
+            --output "publish/${{ matrix.rid }}" -p:Version="$version" \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:EnableCompressionInSingleFile=true -p:DebugType=None
+          app="bundle/ShutterSight.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp "publish/${{ matrix.rid }}/ShutterSight" "$app/Contents/MacOS/ShutterSight"
+          cp ShutterSight/Assets/ShutterSight.icns "$app/Contents/Resources/ShutterSight.icns"
+          chmod +x "$app/Contents/MacOS/ShutterSight"
+          cat > "$app/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleName</key><string>ShutterSight</string>
+          <key>CFBundleDisplayName</key><string>ShutterSight</string>
+          <key>CFBundleIdentifier</key><string>com.makerxm800.shuttersight</string>
+          <key>CFBundleVersion</key><string>${version}</string>
+          <key>CFBundleShortVersionString</key><string>${version}</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleExecutable</key><string>ShutterSight</string>
+          <key>CFBundleIconFile</key><string>ShutterSight</string>
+          <key>LSMinimumSystemVersion</key><string>12.0</string>
+          <key>NSHighResolutionCapable</key><true/>
+          </dict></plist>
+          EOF
+          ditto -c -k --sequesterRsrc --keepParent "$app" "ShutterSight-${{ matrix.asset }}.zip"
+
+      - name: Upload macOS build
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.asset }}
+          path: ShutterSight-${{ matrix.asset }}.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download platform packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/ShutterSight.exe
+            release-assets/ShutterSight-win-x64.zip
+            release-assets/ShutterSight-mac-arm64.zip
+            release-assets/ShutterSight-mac-x64.zip
