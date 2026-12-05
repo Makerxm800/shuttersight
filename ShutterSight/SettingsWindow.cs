@@ -89,7 +89,7 @@ internal sealed class SettingsWindow : Window
             body.Children.Add(Section("MAC DEFAULT APP"));
             body.Children.Add(new TextBlock
             {
-                Text = "To open photos in ShutterSight by default, select a photo in Finder, choose Get Info → Open with → ShutterSight, then choose Change All.",
+                Text = "This build does not register macOS file associations yet. Open photos with ShutterSight using Add photos; Windows default-app registration is available on Windows.",
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = 12,
                 Foreground = Brush.Parse("#70798B")
