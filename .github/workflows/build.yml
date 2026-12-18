@@ -24,7 +24,10 @@ jobs:
             qt_arch: win64_msvc2022_64
             artifact: ShutterSight-windows-x64
           - name: macOS
-            os: macos-latest
+          # macos-15, not macos-latest: the newest macOS SDK removed
+          # the AGL framework that Qt 6.8.3 still links, so linking
+          # fails with "framework 'AGL' not found" there.
+            os: macos-15
             qt_arch: clang_64
             artifact: ShutterSight-macos
           - name: Linux x64
