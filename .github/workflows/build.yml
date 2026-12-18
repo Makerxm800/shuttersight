@@ -1,0 +1,229 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            qt_arch: win64_msvc2022_64
+            artifact: ShutterSight-windows-x64
+          - name: macOS
+            os: macos-latest
+            qt_arch: clang_64
+            artifact: ShutterSight-macos
+          - name: Linux x64
+            os: ubuntu-22.04
+            qt_arch: linux_gcc_64
+            artifact: ShutterSight-linux-x64
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          arch: ${{ matrix.qt_arch }}
+          modules: qtimageformats
+          cache: true
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 xvfb
+
+      - name: Configure
+        shell: bash
+        run: |
+          EXTRA=""
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            # Universal binary: Apple silicon + Intel in one app.
+            EXTRA="-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+          fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release $EXTRA
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        shell: bash
+        run: |
+          export QT_QPA_PLATFORM=offscreen
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item build/Release/ShutterSight.exe package/
+          windeployqt --release --no-translations package/ShutterSight.exe
+          Compress-Archive -Path package/* -DestinationPath ${{ matrix.artifact }}.zip -Force
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          macdeployqt build/ShutterSight.app -dmg
+          mv build/ShutterSight.dmg ${{ matrix.artifact }}.dmg
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p package
+          cp build/ShutterSight package/
+          cp packaging/shuttersight.desktop package/
+          cp assets/shuttersight.svg package/
+          tar -czf ${{ matrix.artifact }}.tar.gz -C package .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            *.zip
+            *.dmg
+            *.tar.gz
+          if-no-files-found: ignore
+          retention-days: 30
+
+  windows-x86:
+    # 32-bit build for low-end laptops. Qt 6 ships no official 32-bit
+    # Windows binaries, so this job uses Qt 5.15 (code is compatible).
+    name: Windows x86 (32-bit)
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Qt 5.15 (32-bit)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "5.15.2"
+          arch: win32_msvc2019
+          cache: true
+
+      - name: Configure (Win32)
+        run: cmake -S . -B build -A Win32 -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        shell: bash
+        run: |
+          export QT_QPA_PLATFORM=offscreen
+          ctest --test-dir build -C Release --output-on-failure
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item build/Release/ShutterSight.exe package/
+          windeployqt --release --no-translations package/ShutterSight.exe
+          Compress-Archive -Path package/* -DestinationPath ShutterSight-windows-x86.zip -Force
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShutterSight-windows-x86
+          path: ShutterSight-windows-x86.zip
+          retention-days: 30
+
+  screenshots:
+    name: UI screenshots
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"
+          arch: linux_gcc_64
+          modules: qtimageformats
+          cache: true
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libxkbcommon-x11-0 xvfb python3-pil
+
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+
+      - name: Capture screenshots
+        run: |
+          mkdir -p demo-photos screenshots
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          import math
+          palettes = [((245,166,35),(38,43,52)), ((64,145,108),(16,32,28)),
+                      ((72,110,180),(18,24,44)), ((190,80,90),(40,18,24))]
+          for i,(a,b) in enumerate(palettes):
+              img = Image.new('RGB',(1280,800),b)
+              d = ImageDraw.Draw(img)
+              for y in range(800):
+                  t=y/800
+                  d.line([(0,y),(1280,y)],fill=tuple(int(b[c]+(a[c]-b[c])*t*0.55) for c in range(3)))
+              d.ellipse([880,110,1060,290],fill=a)
+              for k in range(5):
+                  x=120+k*230
+                  d.polygon([(x,800),(x+170,380+40*math.sin(i+k)),(x+340,800)],fill=(20,22,26))
+              img.save(f'demo-photos/photo-{i+1}.png')
+          PY
+          export QT_QPA_PLATFORM=offscreen
+          ./build/ShutterSight --theme=dark --screenshot=screenshots/viewer-dark.png demo-photos/photo-1.png
+          ./build/ShutterSight --theme=dark --show-info --screenshot=screenshots/viewer-dark-info.png demo-photos/photo-2.png
+          ./build/ShutterSight --theme=light --show-info --screenshot=screenshots/viewer-light.png demo-photos/photo-2.png
+          ./build/ShutterSight --theme=dark --screenshot=screenshots/empty-state.png
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: screenshots/*.png
+          retention-days: 30
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, windows-x86]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/*.zip
+            release-assets/*.dmg
+            release-assets/*.tar.gz
