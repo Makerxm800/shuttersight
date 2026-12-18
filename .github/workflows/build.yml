@@ -110,7 +110,10 @@ jobs:
     # 32-bit build for low-end laptops. Qt 6 ships no official 32-bit
     # Windows binaries, so this job uses Qt 5.15 (code is compatible).
     name: Windows x86 (32-bit)
-    runs-on: windows-latest
+# windows-2022 (VS2022), not windows-latest: Qt 5.15.2 headers use
+    # stdext::checked_array_iterator, removed from the newest MSVC STL,
+    # so the build fails with 'stdext': identifier not found on VS2026.
+    runs-on: windows-2022
     steps:
       - name: Check out source
         uses: actions/checkout@v4
