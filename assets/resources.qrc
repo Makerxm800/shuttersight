@@ -1,0 +1,13 @@
+<RCC>
+    <qresource prefix="/assets">
+        <file alias="shuttersight.png">shuttersight.png</file>
+    </qresource>
+    <!-- Manrope (SIL Open Font License 1.1, see fonts/OFL.txt) is bundled
+         so ShutterSight has its own original look on every platform
+         instead of inheriting the OS font (e.g. Segoe UI on Windows). -->
+    <qresource prefix="/fonts">
+        <file alias="Manrope-Regular.ttf">fonts/Manrope-Regular.ttf</file>
+        <file alias="Manrope-SemiBold.ttf">fonts/Manrope-SemiBold.ttf</file>
+        <file alias="Manrope-Bold.ttf">fonts/Manrope-Bold.ttf</file>
+    </qresource>
+</RCC>

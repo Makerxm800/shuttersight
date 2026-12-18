@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=ShutterSight
+GenericName=Photo Viewer
+Comment=A free, private photo viewer - clean, lightweight, no tracking
+Exec=ShutterSight %f
+Icon=shuttersight
+Terminal=false
+Categories=Graphics;Viewer;Photography;
+MimeType=image/png;image/jpeg;image/bmp;image/gif;image/webp;image/tiff;image/svg+xml;image/x-icon;image/avif;image/heic;image/heif;
+Keywords=photo;image;viewer;picture;
+StartupNotify=true
