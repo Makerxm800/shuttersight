@@ -53,6 +53,12 @@ else()
 endif()
 
 target_link_libraries(shuttersight PRIVATE Qt::Widgets Qt::Network)
+if(WIN32 AND QT_VERSION_MAJOR EQUAL 5)
+    # Qt 5 GUI executables need the qtmain entry-point shim (WinMain ->
+    # main); qt_add_executable wires this up automatically on Qt 6, but
+    # plain add_executable does not, so the 32-bit build failed to link.
+    target_link_libraries(shuttersight PRIVATE Qt5::WinMain)
+endif()
 
 set_target_properties(shuttersight PROPERTIES
     OUTPUT_NAME "ShutterSight"
