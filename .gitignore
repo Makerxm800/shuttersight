@@ -1,0 +1,20 @@
+# Build output
+build/
+build-*/
+cmake-build-*/
+out/
+
+# Qt / IDE files
+*.user
+*.autosave
+.qtcreator/
+.vscode/
+.idea/
+
+# OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local test photos and screenshots
+*.local.png
