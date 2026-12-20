@@ -49,7 +49,7 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     QApplication::setOrganizationName(QStringLiteral("ShutterSight"));
     QApplication::setApplicationName(QStringLiteral("ShutterSight"));
-    QApplication::setApplicationVersion(QStringLiteral("2.0.1"));
+    QApplication::setApplicationVersion(QStringLiteral("2.0.2"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/assets/shuttersight.png")));
     installBundledFont();
 

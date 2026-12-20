@@ -9,7 +9,7 @@
 
 #define MyAppName "ShutterSight"
 #ifndef MyAppVersion
-  #define MyAppVersion "2.0.1"
+  #define MyAppVersion "2.0.2"
 #endif
 #define MyAppPublisher "Makerxm800"
 #define MyAppURL "https://github.com/Makerxm800/shuttersight"
