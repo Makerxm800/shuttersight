@@ -18,6 +18,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFont>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QImageReader>
@@ -352,6 +353,11 @@ void MainWindow::buildUi()
 
 void MainWindow::buildMenus()
 {
+    // Menu bars do not always inherit the stylesheet font, so set the
+    // bundled typeface explicitly to keep menus in Shutter Sans too.
+    QFont menuFont(QStringLiteral("Shutter Sans"));
+    menuFont.setPixelSize(13);
+    menuBar()->setFont(menuFont);
     // QAction-based helper so the menus build identically on Qt 5.15
     // (32-bit Windows) and Qt 6.
     auto add = [this](QMenu *menu, const QString &text,
@@ -421,7 +427,7 @@ void MainWindow::buildMenus()
                "network use is checking GitHub for a newer release, and "
                "only when you ask.<br><br>"
                "Free for everyone under the MIT license. "
-               "Typeface: Manrope (SIL Open Font License).")
+               "Typeface: Shutter Sans, drawn from scratch for ShutterSight.")
                 .arg(QApplication::applicationVersion()));
     });
 }

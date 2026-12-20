@@ -1,0 +1,13 @@
+Shutter Sans — an original typeface created for ShutterSight.
+
+Copyright 2026 Haidar (Makerxm800).
+
+Every glyph was drawn from scratch for ShutterSight (see
+tools/make_shutter_sans.py, the font's source). It is not based on,
+traced from, or derived from any existing typeface.
+
+You may use, copy and redistribute this font free of charge, with or
+without ShutterSight, including in commercial work. You may modify it;
+modified versions must not be named "Shutter Sans" in a way that
+suggests they are the original. The font is provided "as is", without
+warranty of any kind.
