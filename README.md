@@ -1,12 +1,15 @@
 # ShutterSight 📷
 
+![ShutterSight — a free, modern image viewer for Windows, macOS and Linux](docs/screenshots/hero.png)
+
 **A free and private photo viewer — clean, lightweight, no tracking, no data collection.**
 
 ShutterSight opens your photos big and front-and-center, the way a default
 image viewer should: a slim toolbar, previous/next through the whole folder,
 a thumbnail filmstrip, zoom, rotate, slideshow and full screen. It has its
-own look — deep slate with a warm amber accent and its own bundled typeface
-(Manrope), the same on every platform — and one promise: your photos
+own look — deep slate with a warm amber accent and Shutter Sans, an
+original typeface drawn from scratch just for ShutterSight, the same on
+every platform — and one promise: your photos
 never leave your device.
 
 - 💰 **Completely free, forever** — for everyone, under the MIT license
@@ -22,9 +25,13 @@ never leave your device.
 | --- | --- |
 | ![ShutterSight in dark theme](docs/screenshots/viewer-dark.png) | ![ShutterSight in dark theme with the info panel open](docs/screenshots/viewer-dark-info.png) |
 
-| Light theme + photo info | Empty state |
+| Light theme | Settings |
 | --- | --- |
-| ![ShutterSight in light theme with the info panel open](docs/screenshots/viewer-light.png) | ![ShutterSight empty state — drag photos in to start](docs/screenshots/empty-state.png) |
+| ![ShutterSight in light theme](docs/screenshots/viewer-light.png) | ![ShutterSight settings — theme, slideshow, updates](docs/screenshots/settings.png) |
+
+| Empty state — drag photos in to start |
+| --- |
+| ![ShutterSight empty state — drag photos in to start](docs/screenshots/empty-state.png) |
 
 ## Features
 
@@ -60,9 +67,11 @@ never leave your device.
   couldn't check. If there is an update, it opens the release page in your
   browser — it never downloads or installs anything by itself. Checking on
   startup is an opt-in setting, off by default.
-- **Its own typeface** — Manrope is bundled with the app, so ShutterSight
-  looks original and the same on Windows, macOS and Linux instead of using
-  each system's default font.
+- **Its own typeface** — Shutter Sans was drawn from scratch for
+  ShutterSight (Regular, SemiBold and Bold; source in
+  `tools/make_shutter_sans.py`) and is bundled with the app, so it looks
+  original and the same on Windows, macOS and Linux instead of using each
+  system's default font.
 
 ## Supported formats
 
@@ -163,9 +172,10 @@ and must stay green with zero warnings.
 Free for everyone under the [MIT License](LICENSE). Use it, share it, build
 on it.
 
-The bundled [Manrope](https://github.com/googlefonts/manrope) typeface is
-© The Manrope Project Authors, licensed under the
-[SIL Open Font License 1.1](assets/fonts/OFL.txt).
+The bundled **Shutter Sans** typeface is an original work created for
+ShutterSight — every letter drawn from scratch, not based on any existing
+font. It is free to use and redistribute; see
+[assets/fonts/LICENSE.txt](assets/fonts/LICENSE.txt).
 
 ---
 
