@@ -707,14 +707,17 @@ void MainWindow::loadThumbnails()
             const QImage image = reader.read();
             if (image.isNull())
                 return;
-            const QPixmap thumb = QPixmap::fromImage(image);
+            // Build the QPixmap on the GUI thread only: QPixmap is a GUI
+            // class and making one on a pool thread corrupts/crashes the
+            // paint engine on Windows. QImages are implicitly shared and
+            // safe to hand between threads.
             QMetaObject::invokeMethod(
                 this,
-                [this, thumb, row, generation] {
+                [this, image, row, generation] {
                     if (generation != m_filmstripGeneration)
                         return;
                     if (QListWidgetItem *item = m_filmstrip->item(row))
-                        item->setIcon(QIcon(thumb));
+                        item->setIcon(QIcon(QPixmap::fromImage(image)));
                 },
                 Qt::QueuedConnection);
         }));

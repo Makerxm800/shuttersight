@@ -108,12 +108,22 @@ zoomed; swipe left/right in fit view to change photo.
 Grab the latest build for your platform from the
 [Releases page](https://github.com/Makerxm800/shuttersight/releases):
 
-- **Windows 64-bit** — `ShutterSight-windows-x64.zip`, unzip and run `ShutterSight.exe`
+- **Windows 64-bit** — `ShutterSight-Setup-*-x64.exe`, run it and follow the
+  wizard: it installs the app, adds a Start menu shortcut (and optionally a
+  desktop icon) and offers to put ShutterSight in the *Open with* menu for
+  image files. Prefer not to install? `ShutterSight-windows-x64.zip` is the
+  same build, portable: unzip and run `ShutterSight.exe`
 - **Windows 32-bit** — `ShutterSight-windows-x86.zip` for older / low-end laptops
 - **macOS** — `ShutterSight-macos.dmg` (universal: Apple silicon + Intel),
   drag the app to Applications
   (unsigned build: first launch may need Control-click → Open)
 - **Linux** — `ShutterSight-linux-x64.tar.gz`
+
+Both Windows packages are completely self-contained — the Qt libraries and
+the Microsoft Visual C++ runtime ship inside them, so the app starts on a
+fresh Windows install with no extra downloads. That is also what the old
+"the code execution cannot proceed because …dll was not found" errors were
+about.
 
 To make ShutterSight your default viewer, right-click any photo →
 *Open with* → ShutterSight → *Always* (Windows: Settings → Apps → Default
@@ -121,7 +131,8 @@ apps; macOS: Get Info → Open with → Change All).
 
 Every push is built and tested for Windows x64, Windows x86, macOS and Linux by
 [GitHub Actions](.github/workflows/build.yml), which also captures fresh UI
-screenshots. Pushing a `v*` tag publishes a release with all four packages.
+screenshots. Pushing a `v*` tag publishes a release with all five packages,
+including the Windows installer.
 
 ## Build from source
 
@@ -144,6 +155,23 @@ On Ubuntu/Debian: `sudo apt install qt6-base-dev qt6-image-formats-plugins cmake
 On Windows/macOS, install Qt with the official installer or
 [aqtinstall](https://github.com/miurahr/aqtinstall) and point CMake at it with
 `-DCMAKE_PREFIX_PATH=<qt-dir>`.
+
+### Windows installer
+
+`packaging\make-installer.ps1` does the whole packaging job on Windows:
+it builds Release, copies the exe into `dist\stage`, runs `windeployqt`
+(plus the MSVC runtime DLLs) so nothing is missing at run time, and compiles
+the Inno Setup script into `dist\ShutterSight-Setup-<version>-x64.exe`.
+
+```powershell
+# needs CMake, Qt 6 (msvc2022_64) and Inno Setup 6
+powershell -ExecutionPolicy Bypass -File packaging\make-installer.ps1
+```
+
+Note that `build\Release\ShutterSight.exe` on its own only starts when Qt's
+`bin` directory is on `PATH` — it is a development build. Ship either the
+installer or the `dist\stage` folder (that is what the portable zip is made
+from); both carry every DLL they need.
 
 ## Privacy
 

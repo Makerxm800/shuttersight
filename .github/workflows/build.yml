@@ -78,10 +78,12 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force package | Out-Null
-          Copy-Item build/Release/ShutterSight.exe package/
-          windeployqt --release --no-translations package/ShutterSight.exe
-          Compress-Archive -Path package/* -DestinationPath ${{ matrix.artifact }}.zip -Force
+          # Stage the app (windeployqt + Qt plugins + the MSVC runtime DLLs)
+          # and compile the Inno Setup installer from that staging folder.
+          powershell -ExecutionPolicy Bypass -File packaging\make-installer.ps1 -NoBuild
+          # The same self-contained staging folder becomes the portable zip.
+          Compress-Archive -Path dist\stage\* -DestinationPath ${{ matrix.artifact }}.zip -Force
+          Copy-Item dist\ShutterSight-Setup-*.exe .
 
       - name: Package (macOS)
         if: runner.os == 'macOS'
@@ -106,6 +108,7 @@ jobs:
             *.zip
             *.dmg
             *.tar.gz
+            ShutterSight-Setup-*.exe
           if-no-files-found: ignore
           retention-days: 30
 
@@ -239,3 +242,4 @@ jobs:
             release-assets/*.zip
             release-assets/*.dmg
             release-assets/*.tar.gz
+            release-assets/ShutterSight-Setup-*.exe

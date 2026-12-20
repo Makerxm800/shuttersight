@@ -4,6 +4,9 @@ build-*/
 cmake-build-*/
 out/
 
+# Packaging output (staging folder + installer)
+dist/
+
 # Qt / IDE files
 *.user
 *.autosave
