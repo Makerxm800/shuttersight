@@ -26,13 +26,19 @@ param(
 $ErrorActionPreference = "Stop"
 
 if (-not $QtDir) {
-    if ($env:QTDIR -and (Test-Path (Join-Path $env:QTDIR "bin\windeployqt.exe"))) {
+    # Prefer whatever windeployqt is on PATH (install-qt-action puts it
+    # there on CI); it lives in <Qt root>\bin, so strip two levels.
+    $wd = Get-Command windeployqt.exe -ErrorAction SilentlyContinue
+    if ($wd) {
+        $QtDir = Split-Path -Parent (Split-Path -Parent $wd.Source)
+    } elseif ($env:QTDIR) {
         $QtDir = $env:QTDIR
     } else {
-        $wd = Get-Command windeployqt.exe -ErrorAction SilentlyContinue
-        if ($wd) { $QtDir = Split-Path -Parent $wd.Source }
+        $QtDir = "C:\Qt\6.8.3\msvc2022_64"
     }
-    if (-not $QtDir) { $QtDir = "C:\Qt\6.8.3\msvc2022_64" }
+}
+if (-not (Test-Path (Join-Path $QtDir "bin\windeployqt.exe"))) {
+    throw "windeployqt.exe not found under '$QtDir\bin'. Pass -QtDir <path to the Qt msvc2022_64 folder>."
 }
 
 $root    = Split-Path -Parent $PSScriptRoot
