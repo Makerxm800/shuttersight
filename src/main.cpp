@@ -9,26 +9,35 @@
 
 namespace {
 
-// ShutterSight ships its own font (Manrope, SIL OFL — assets/fonts/OFL.txt)
-// so it looks original and identical on Windows, macOS and Linux, instead
-// of inheriting the OS default such as Segoe UI on Windows.
+// ShutterSight ships its own original font, Shutter Sans, drawn from
+// scratch for this app (assets/fonts/LICENSE.txt; source in
+// tools/make_shutter_sans.py), so it looks identical on Windows, macOS
+// and Linux instead of inheriting the OS default such as Segoe UI.
 void installBundledFont()
 {
-    const QStringList files = {QStringLiteral(":/fonts/Manrope-Regular.ttf"),
-                               QStringLiteral(":/fonts/Manrope-SemiBold.ttf"),
-                               QStringLiteral(":/fonts/Manrope-Bold.ttf")};
-    for (const QString &file : files)
-        QFontDatabase::addApplicationFont(file);
+    const QStringList files = {QStringLiteral(":/fonts/ShutterSans-Regular.ttf"),
+                               QStringLiteral(":/fonts/ShutterSans-SemiBold.ttf"),
+                               QStringLiteral(":/fonts/ShutterSans-Bold.ttf")};
+    QString family = QStringLiteral("Shutter Sans");
+    for (const QString &file : files) {
+        const int id = QFontDatabase::addApplicationFont(file);
+        if (id >= 0) {
+            const QStringList families =
+                QFontDatabase::applicationFontFamilies(id);
+            if (!families.isEmpty())
+                family = families.first();
+        }
+    }
 
-    // Fallbacks only cover glyphs Manrope lacks (other scripts); they are
+    // Fallbacks only cover glyphs Shutter Sans lacks (other scripts); they are
     // deliberately not the Windows UI font.
     QFont::insertSubstitutions(
-        QStringLiteral("Manrope"),
+        family,
         {QStringLiteral("Noto Sans"), QStringLiteral("DejaVu Sans"),
          QStringLiteral("Liberation Sans"), QStringLiteral("Arial"),
          QStringLiteral("sans-serif")});
 
-    QFont font(QStringLiteral("Manrope"));
+    QFont font(family);
     font.setPointSize(QApplication::font().pointSize());
     QApplication::setFont(font);
 }
