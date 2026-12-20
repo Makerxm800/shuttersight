@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(ShutterSight
-    VERSION 2.0.2
+    VERSION 2.0.3
     DESCRIPTION "A free, private photo viewer - clean, lightweight, no tracking"
     LANGUAGES CXX)
 

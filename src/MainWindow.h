@@ -4,6 +4,7 @@
 #include "Settings.h"
 
 #include <QMainWindow>
+#include <QSet>
 #include <QStringList>
 
 class IconButton;
@@ -56,7 +57,11 @@ private:
     void showCurrent(int direction);
     void step(int delta);
     void rebuildFilmstrip();
-    void loadThumbnails();
+    // Decodes filmstrip thumbnails only for the rows around the current
+    // photo, so opening a folder with thousands of images never stalls the
+    // window (queueing one decode per file froze ShutterSight on big
+    // folders such as Downloads).
+    void loadThumbnailsAround(int centerRow);
     void updateChrome();
     void updateInfoPanel();
     void setSlideshowRunning(bool running);
@@ -75,6 +80,10 @@ private:
     QStringList m_files;
     int m_index = -1;
     int m_filmstripGeneration = 0;
+    // Rows whose thumbnail is already handled (loaded, or failed for good)
+    // and rows with a decode currently queued or running.
+    QSet<int> m_thumbnailsLoaded;
+    QSet<int> m_thumbnailsPending;
 
     ImageCanvas *m_canvas = nullptr;
     QStackedWidget *m_stack = nullptr;

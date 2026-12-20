@@ -32,6 +32,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSettings>
 #include <QStackedWidget>
 #include <QStyledItemDelegate>
@@ -45,6 +46,14 @@
 namespace {
 constexpr int kThumbnailWidth = 132;
 constexpr int kThumbnailHeight = 84;
+
+// Thumbnails are decoded on demand: this many rows either side of the
+// current photo are loaded, thumbnails further away than this are dropped
+// again (bounding memory on folders with tens of thousands of images), and
+// at most this many decodes may sit in the thread-pool queue at once.
+constexpr int kThumbnailWindow = 24;
+constexpr int kThumbnailKeepRadius = 100;
+constexpr int kMaxPendingThumbnails = 256;
 
 // Runs a std::function on the thread pool (QThreadPool::start with a
 // functor only exists in Qt 6; this keeps the Qt 5.15 x86 build working).
@@ -318,6 +327,12 @@ void MainWindow::buildUi()
             showCurrent(direction);
         }
     });
+    // Scrolling the filmstrip decodes the thumbnails that scroll into view.
+    connect(m_filmstrip->horizontalScrollBar(), &QScrollBar::valueChanged, this,
+            [this](int value) {
+                const int grid = kThumbnailWidth + 14;
+                loadThumbnailsAround(value / grid);
+            });
 
     // --- Status bar ---------------------------------------------------------
     auto *statusbar = new QFrame(this);
@@ -658,6 +673,8 @@ void MainWindow::showCurrent(int direction)
     }
     if (QListWidgetItem *item = m_filmstrip->item(m_index))
         m_filmstrip->scrollToItem(item, QAbstractItemView::EnsureVisible);
+    // The photo moved, so the window of decoded thumbnails moves with it.
+    loadThumbnailsAround(m_index);
     updateChrome();
     updateInfoPanel();
 }
@@ -684,17 +701,47 @@ void MainWindow::rebuildFilmstrip()
         item->setSizeHint(QSize(kThumbnailWidth + 8, kThumbnailHeight + 8));
     }
     applySettings();
-    loadThumbnails();
+    loadThumbnailsAround(m_index);
 }
 
-void MainWindow::loadThumbnails()
+void MainWindow::loadThumbnailsAround(int centerRow)
 {
-    // Decode thumbnails off the UI thread so opening a big folder never
-    // freezes the window. A generation counter drops stale results.
+    if (m_files.isEmpty())
+        return;
+
+    const int count = int(m_files.size());
+    const int center = qBound(0, centerRow, count - 1);
+
+    // Drop icons that are far behind or ahead of the photo being viewed, so
+    // browsing a huge folder for a long time cannot pile up pixmaps without
+    // bound; they are decoded again when scrolled back to.
+    const int keepFirst = qMax(0, center - kThumbnailKeepRadius);
+    const int keepLast = qMin(count - 1, center + kThumbnailKeepRadius);
+    const QList<int> alreadyLoaded = m_thumbnailsLoaded.values();
+    for (int row : alreadyLoaded) {
+        if (row < keepFirst || row > keepLast) {
+            if (QListWidgetItem *item = m_filmstrip->item(row))
+                item->setIcon(QIcon());
+            m_thumbnailsLoaded.remove(row);
+        }
+    }
+
+    const int first = qMax(0, center - kThumbnailWindow);
+    const int last = qMin(count - 1, center + kThumbnailWindow);
     const int generation = m_filmstripGeneration;
-    const QStringList files = m_files;
-    for (int row = 0; row < files.size(); ++row) {
-        const QString path = files.at(row);
+
+    // Decode off the UI thread so scrolling never freezes the window. A
+    // generation counter drops results from a folder that was replaced.
+    for (int row = first; row <= last; ++row) {
+        if (m_thumbnailsLoaded.contains(row) || m_thumbnailsPending.contains(row))
+            continue;
+        // Never let a fast scrollbar drag build an unbounded queue: the
+        // remaining rows are picked up by the next window change.
+        if (m_thumbnailsPending.size() >= kMaxPendingThumbnails)
+            break;
+
+        m_thumbnailsPending.insert(row);
+        const QString path = m_files.at(row);
         QThreadPool::globalInstance()->start(new FunctionTask([this, path, row, generation] {
             QImageReader reader(path);
             reader.setAutoTransform(true);
@@ -705,8 +752,6 @@ void MainWindow::loadThumbnails()
                 reader.setScaledSize(scaled);
             }
             const QImage image = reader.read();
-            if (image.isNull())
-                return;
             // Build the QPixmap on the GUI thread only: QPixmap is a GUI
             // class and making one on a pool thread corrupts/crashes the
             // paint engine on Windows. QImages are implicitly shared and
@@ -715,6 +760,12 @@ void MainWindow::loadThumbnails()
                 this,
                 [this, image, row, generation] {
                     if (generation != m_filmstripGeneration)
+                        return; // folder was replaced; its sets were reset
+                    m_thumbnailsPending.remove(row);
+                    // Remember failures too, so a broken file is not
+                    // decoded again on every pass of the window.
+                    m_thumbnailsLoaded.insert(row);
+                    if (image.isNull() || row < 0 || row >= m_files.size())
                         return;
                     if (QListWidgetItem *item = m_filmstrip->item(row))
                         item->setIcon(QIcon(QPixmap::fromImage(image)));
