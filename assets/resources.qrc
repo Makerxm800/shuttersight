@@ -1,6 +1,8 @@
 <RCC>
     <qresource prefix="/assets">
         <file alias="shuttersight.png">shuttersight.png</file>
+        <file alias="chevron-down.svg">chevron-down.svg</file>
+        <file alias="chevron-up.svg">chevron-up.svg</file>
     </qresource>
     <!-- Shutter Sans, an original typeface drawn from scratch for
          ShutterSight (see fonts/LICENSE.txt), is bundled so the app
