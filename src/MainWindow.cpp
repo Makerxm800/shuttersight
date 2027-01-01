@@ -584,7 +584,7 @@ void MainWindow::applyStyleOverride(const QString &styleId)
 
 void MainWindow::refreshTheme()
 {
-    m_palette = theme::palette(m_styleOverride.isEmpty()
+    static thread_local bool refreshingTheme = false; if (refreshingTheme) return; refreshingTheme = true; struct RefreshGuard { bool &flag; ~RefreshGuard() { flag = false; } } refreshGuard{refreshingTheme}; m_palette = theme::palette(m_styleOverride.isEmpty()
                                    ? m_settings.styleId
                                    : m_styleOverride,
                                m_darkTheme);
