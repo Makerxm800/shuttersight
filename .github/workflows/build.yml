@@ -134,7 +134,7 @@ jobs:
           macdeployqt build/ShutterSight.app -dmg
           test -d build/ShutterSight.app/Contents/Frameworks/QtWidgets.framework
           test -f build/ShutterSight.app/Contents/PlugIns/platforms/libqcocoa.dylib
-          timeout 60 ./build/ShutterSight.app/Contents/MacOS/ShutterSight --smoke-test
+          perl -e 'alarm shift; exec @ARGV' 60 ./build/ShutterSight.app/Contents/MacOS/ShutterSight --smoke-test
           mv build/ShutterSight.dmg ${{ matrix.artifact }}.dmg
 
       - name: Package (Linux)
