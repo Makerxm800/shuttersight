@@ -339,6 +339,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: release-assets
+          pattern: ShutterSight-*
           merge-multiple: true
 
       - name: Verify exactly the promised assets
