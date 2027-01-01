@@ -25,9 +25,13 @@ never leave your device.
 | --- | --- |
 | ![ShutterSight in dark theme](docs/screenshots/viewer-dark.png) | ![ShutterSight in dark theme with the info panel open](docs/screenshots/viewer-dark-info.png) |
 
-| Light theme | Settings |
+| Light theme | Settings (gear popup) |
 | --- | --- |
-| ![ShutterSight in light theme](docs/screenshots/viewer-light.png) | ![ShutterSight settings — theme, slideshow, updates](docs/screenshots/settings.png) |
+| ![ShutterSight in light theme](docs/screenshots/viewer-light.png) | ![ShutterSight settings — Appearance, Style · Optional, updates](docs/screenshots/settings.png) |
+
+| Crimson style | Showcase video |
+| --- | --- |
+| ![ShutterSight in the Crimson style](docs/screenshots/viewer-crimson.png) | [▶ Watch ShutterSight browse, zoom, open Settings and go full screen](docs/shuttersight-showcase.mp4) |
 
 | Empty state — drag photos in to start |
 | --- |
@@ -53,19 +57,30 @@ never leave your device.
 - **Photo info** — dimensions, format, file size, modified date and path,
   plus copy-image, show-in-folder and move-to-trash actions.
 - **Animated GIFs play** — and pause with the space bar.
+- **Corrupt files don't take the app down** — a broken or missing photo
+  shows a clear message in the window and previous/next keep working;
+  no modal dialogs stacking up, no open-then-close.
 - **EXIF orientation is honoured** — portrait phone photos open upright.
-- **Settings that stick** — light/dark/system theme, canvas background
-  (dark, light, or checkerboard so transparency is visible), slideshow
-  interval, wrap-around navigation, filmstrip on/off, animations on/off,
-  mouse-wheel behaviour, and remembered window size/position. All stored
-  locally on your device.
+- **Settings like his other apps** — a small circular gear button opens
+  Settings as a popup over the viewer (close with the X, Escape, or
+  clicking outside; never a tab, never a second window). Appearance is
+  **Dark / Light / Device** first, then **Style · Optional** — Amber
+  Slate (the original look) plus Ocean, Meadow, Sunset, Crimson, Violet,
+  Graphite, Ice and Rose, each with dark and light variants, exactly one
+  selected, borders and the outside window frame following the theme.
+  Canvas background, slideshow interval, wrap-around, filmstrip,
+  animations, mouse-wheel behaviour and remembered window size/position
+  apply instantly and persist locally.
 - **Smooth animations** — photos slide/fade between each other and toolbar
   buttons respond with a soft highlight (can be turned off in Settings).
-- **Honest update check** — *Help → Check for updates* (or the button in
-  Settings) asks GitHub's official API for the latest release and tells you
-  plainly: up to date, a newer version is available, no releases yet, or it
-  couldn't check. If there is an update, it opens the release page in your
-  browser — it never downloads or installs anything by itself. Checking on
+- **Silent in-app update** — *Help → Check for updates* (or the button in
+  Settings) asks GitHub's official API for the latest release. If a newer
+  version exists, ShutterSight downloads the exact build for your
+  platform and architecture (never a wrong-architecture file), verifies
+  its size and SHA-256 checksum, shows progress, updates this copy in
+  place and restarts — settings stay, a portable copy stays portable.
+  Where a silent replace isn't possible (macOS disk image, unwritable
+  folder) it says so plainly and offers the release page. Checking on
   startup is an opt-in setting, off by default.
 - **Its own typeface** — Shutter Sans was drawn from scratch for
   ShutterSight (Regular, SemiBold and Bold; source in
@@ -108,31 +123,25 @@ zoomed; swipe left/right in fit view to change photo.
 Grab the latest build for your platform from the
 [Releases page](https://github.com/Makerxm800/shuttersight/releases):
 
-- **Windows 64-bit** — `ShutterSight-Setup-*-x64.exe`, run it and follow the
-  wizard: it installs the app, adds a Start menu shortcut (and optionally a
-  desktop icon) and offers to put ShutterSight in the *Open with* menu for
-  image files. Prefer not to install? `ShutterSight-windows-x64.zip` is the
-  same build, portable: unzip and run `ShutterSight.exe`
-- **Windows 32-bit** — `ShutterSight-windows-x86.zip` for older / low-end laptops
+- **Windows 64-bit** — `ShutterSight-windows-x64.zip`, unzip and run
+  `ShutterSight.exe`. Everything it needs is in the zip, including the
+  Microsoft C++ runtime — no separate redistributable install.
+- **Windows 32-bit** — `ShutterSight-windows-x86.zip` for older / low-end
+  laptops, likewise self-contained.
 - **macOS** — `ShutterSight-macos.dmg` (universal: Apple silicon + Intel),
   drag the app to Applications
   (unsigned build: first launch may need Control-click → Open)
-- **Linux** — `ShutterSight-linux-x64.tar.gz`
-
-Both Windows packages are completely self-contained — the Qt libraries and
-the Microsoft Visual C++ runtime ship inside them, so the app starts on a
-fresh Windows install with no extra downloads. That is also what the old
-"the code execution cannot proceed because …dll was not found" errors were
-about.
+- **Linux** — `ShutterSight-linux-x64.tar.gz`, Qt bundled in the package
+  (common X11/OpenGL system libraries still required); extract and run
+  `./ShutterSight`
 
 To make ShutterSight your default viewer, right-click any photo →
 *Open with* → ShutterSight → *Always* (Windows: Settings → Apps → Default
 apps; macOS: Get Info → Open with → Change All).
 
-Every push is built and tested for Windows x64, Windows x86, macOS and Linux by
+Every code push is built, tested and startup-smoke-tested for Windows x64, Windows x86, macOS and Linux by
 [GitHub Actions](.github/workflows/build.yml), which also captures fresh UI
-screenshots. Pushing a `v*` tag publishes a release with all five packages,
-including the Windows installer.
+screenshots. Pushing a `v*` tag publishes a release with all four packages.
 
 ## Build from source
 
@@ -156,23 +165,6 @@ On Windows/macOS, install Qt with the official installer or
 [aqtinstall](https://github.com/miurahr/aqtinstall) and point CMake at it with
 `-DCMAKE_PREFIX_PATH=<qt-dir>`.
 
-### Windows installer
-
-`packaging\make-installer.ps1` does the whole packaging job on Windows:
-it builds Release, copies the exe into `dist\stage`, runs `windeployqt`
-(plus the MSVC runtime DLLs) so nothing is missing at run time, and compiles
-the Inno Setup script into `dist\ShutterSight-Setup-<version>-x64.exe`.
-
-```powershell
-# needs CMake, Qt 6 (msvc2022_64) and Inno Setup 6
-powershell -ExecutionPolicy Bypass -File packaging\make-installer.ps1
-```
-
-Note that `build\Release\ShutterSight.exe` on its own only starts when Qt's
-`bin` directory is on `PATH` — it is a development build. Ship either the
-installer or the `dist\stage` folder (that is what the portable zip is made
-from); both carry every DLL they need.
-
 ## Privacy
 
 ShutterSight does not collect, store, or share any of your data. There are no
@@ -182,11 +174,11 @@ your device.
 The app makes exactly one kind of network request, and only when you ask:
 **Check for updates** queries GitHub's official API
 (`api.github.com/repos/Makerxm800/shuttersight/releases/latest`) to see
-whether a newer release exists. It sends no information about you or your
-photos, and it never downloads or installs anything — if an update exists,
-it offers to open the release page in your browser. Checking automatically
-on startup is an opt-in setting and is off by default. Everything else
-works fully offline.
+whether a newer release exists, and — only when you choose Download and
+install — downloads that release's package for your platform from GitHub,
+verifies it, and updates this copy in place. It sends no information
+about you or your photos. Checking automatically on startup is an opt-in
+setting and is off by default. Everything else works fully offline.
 
 ## Contributing
 
