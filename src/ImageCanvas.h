@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Settings.h"
+#include "Theme.h"
 
 #include <QMovie>
 #include <QPixmap>
@@ -33,7 +34,8 @@ public:
     bool isAnimated() const { return m_movie != nullptr; }
     bool animationPlaying() const;
 
-    void setBackgroundMode(CanvasBackground mode, bool darkTheme);
+    void setBackgroundMode(CanvasBackground mode, const theme::Palette &palette);
+    void showError(const QString &message); // corrupt/unreadable file state
     void setWheelZooms(bool wheelZooms) { m_wheelZooms = wheelZooms; }
 
     void zoomIn();
@@ -85,7 +87,8 @@ private:
     QPointF m_pan;
 
     CanvasBackground m_background = CanvasBackground::Dark;
-    bool m_darkTheme = true;
+    theme::Palette m_palette;
+    QString m_errorMessage;
     bool m_wheelZooms = true;
 
     qreal m_transition = 1.0;

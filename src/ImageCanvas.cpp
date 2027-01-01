@@ -35,7 +35,18 @@ QPointF eventPosition(const QWheelEvent *event)
 
 ImageCanvas::ImageCanvas(QWidget *parent)
     : QWidget(parent)
+    , m_palette(theme::palette(QStringLiteral("amber"), true))
 {
+    // One reused transition animation. The old code created a new one per
+    // photo with DeleteWhenStopped and kept the pointer, so rapid
+    // prev/next called stop() on freed memory — a crash/glitch source.
+    m_transitionAnimation = new QPropertyAnimation(this, "transition", this);
+    m_transitionAnimation->setDuration(240);
+    m_transitionAnimation->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_transitionAnimation, &QPropertyAnimation::finished, this, [this] {
+        m_previous = QPixmap();
+        update();
+    });
     setAcceptDrops(true);
     setMouseTracking(true);
     setMinimumSize(320, 240);
@@ -45,12 +56,28 @@ bool ImageCanvas::showImage(const QString &path, int direction, bool animate, QS
 {
     QImageReader reader(path);
     reader.setAutoTransform(true); // honour EXIF orientation
+    // A corrupt or hostile file must fail with a message, not try to
+    // allocate gigabytes and take the app down with it.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    reader.setAllocationLimit(512);
+#endif
+    const QSize declared = reader.size();
+    if (declared.isValid()
+        && (declared.width() > 60000 || declared.height() > 60000
+            || qint64(declared.width()) * declared.height() > 250000000LL)) {
+        if (error)
+            *error = tr("This image is too large to display safely (%1 × %2).")
+                         .arg(declared.width())
+                         .arg(declared.height());
+        return false;
+    }
     const QImage image = reader.read();
     if (image.isNull()) {
         if (error)
             *error = reader.errorString();
         return false;
     }
+    m_errorMessage.clear();
 
     if (animate && hasImage() && direction != 0)
         m_previous = m_pixmap;
@@ -70,9 +97,15 @@ bool ImageCanvas::showImage(const QString &path, int direction, bool animate, QS
     if (reader.supportsAnimation() && reader.imageCount() > 1) {
         m_movie = new QMovie(path, QByteArray(), this);
         if (m_movie->isValid()) {
-            connect(m_movie, &QMovie::frameChanged, this, [this](int) {
-                m_pixmap = m_movie->currentPixmap();
-                update();
+            QMovie *movie = m_movie;
+            connect(movie, &QMovie::frameChanged, this, [this, movie](int) {
+                if (movie != m_movie)
+                    return; // a newer photo already replaced this GIF
+                const QPixmap frame = movie->currentPixmap();
+                if (!frame.isNull()) {
+                    m_pixmap = frame;
+                    update();
+                }
             });
             m_movie->start();
         } else {
@@ -84,18 +117,10 @@ bool ImageCanvas::showImage(const QString &path, int direction, bool animate, QS
     if (!m_previous.isNull()) {
         m_transitionDirection = direction;
         m_transition = 0.0;
-        if (m_transitionAnimation)
-            m_transitionAnimation->stop();
-        m_transitionAnimation = new QPropertyAnimation(this, "transition", this);
-        m_transitionAnimation->setDuration(240);
+        m_transitionAnimation->stop();
         m_transitionAnimation->setStartValue(0.0);
         m_transitionAnimation->setEndValue(1.0);
-        m_transitionAnimation->setEasingCurve(QEasingCurve::OutCubic);
-        connect(m_transitionAnimation, &QPropertyAnimation::finished, this, [this] {
-            m_previous = QPixmap();
-            update();
-        });
-        m_transitionAnimation->start(QAbstractAnimation::DeleteWhenStopped);
+        m_transitionAnimation->start();
     } else {
         m_transition = 1.0;
     }
@@ -109,9 +134,12 @@ void ImageCanvas::clearImage()
 {
     delete m_movie;
     m_movie = nullptr;
+    m_transitionAnimation->stop();
+    m_transition = 1.0;
     m_pixmap = QPixmap();
     m_previous = QPixmap();
     m_path.clear();
+    m_errorMessage.clear();
     update();
 }
 
@@ -130,10 +158,26 @@ void ImageCanvas::toggleAnimationPlayback()
         m_movie->setPaused(false);
 }
 
-void ImageCanvas::setBackgroundMode(CanvasBackground mode, bool darkTheme)
+void ImageCanvas::setBackgroundMode(CanvasBackground mode,
+                                    const theme::Palette &palette)
 {
     m_background = mode;
-    m_darkTheme = darkTheme;
+    m_palette = palette;
+    update();
+}
+
+void ImageCanvas::showError(const QString &message)
+{
+    // Corrupt file: a clear in-canvas message, never a modal dialog that
+    // stacks up while arrowing through a folder with a bad file in it.
+    m_transitionAnimation->stop();
+    m_transition = 1.0;
+    delete m_movie;
+    m_movie = nullptr;
+    m_pixmap = QPixmap();
+    m_previous = QPixmap();
+    m_errorMessage = message;
+    emit zoomChanged();
     update();
 }
 
@@ -271,11 +315,21 @@ void ImageCanvas::paintEvent(QPaintEvent * /*event*/)
             }
         }
     } else {
-        painter.fillRect(rect(), theme::canvasColor(m_background, m_darkTheme));
+        painter.fillRect(rect(), theme::canvasColor(m_background, m_palette));
     }
 
-    if (!hasImage())
+    if (!hasImage()) {
+        if (!m_errorMessage.isEmpty()) {
+            painter.setPen(m_palette.dark ? QColor(0xec, 0xee, 0xf1)
+                                          : QColor(0x22, 0x26, 0x2d));
+            QFont font = painter.font();
+            font.setPixelSize(15);
+            painter.setFont(font);
+            painter.drawText(rect().adjusted(40, 40, -40, -40),
+                             Qt::AlignCenter | Qt::TextWordWrap, m_errorMessage);
+        }
         return;
+    }
 
     // Soft shadow under the photo lifts it off the canvas.
     if (m_transition >= 1.0) {

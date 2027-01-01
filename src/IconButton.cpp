@@ -14,22 +14,35 @@
 IconButton::IconButton(Icon icon, QWidget *parent)
     : QPushButton(parent)
     , m_icon(icon)
+    , m_palette(theme::palette(QStringLiteral("amber"), true))
 {
     setFixedSize(40, 40);
     setCursor(Qt::PointingHandCursor);
     setFocusPolicy(Qt::NoFocus);
     setFlat(true);
+    m_hoverAnimation = new QPropertyAnimation(this, "hover", this);
+    m_hoverAnimation->setDuration(140);
+    m_hoverAnimation->setEasingCurve(QEasingCurve::OutCubic);
+    m_pressAnimation = new QPropertyAnimation(this, "press", this);
+    m_pressAnimation->setDuration(110);
+    m_pressAnimation->setEasingCurve(QEasingCurve::OutCubic);
+}
+
+void IconButton::setPaletteColors(const theme::Palette &palette)
+{
+    m_palette = palette;
+    update();
+}
+
+void IconButton::setCircular(bool circular)
+{
+    m_circular = circular;
+    update();
 }
 
 void IconButton::setIconKind(Icon icon)
 {
     m_icon = icon;
-    update();
-}
-
-void IconButton::setDarkTheme(bool dark)
-{
-    m_dark = dark;
     update();
 }
 
@@ -45,14 +58,22 @@ void IconButton::setPress(qreal value)
     update();
 }
 
-void IconButton::animateTo(const char *property, qreal target)
+void IconButton::animateTo(bool hoverProperty, qreal target)
 {
-    auto *animation = new QPropertyAnimation(this, property, this);
-    animation->setDuration(140);
-    animation->setStartValue(property[0] == 'h' ? m_hover : m_press);
+    QPropertyAnimation *animation =
+        hoverProperty ? m_hoverAnimation : m_pressAnimation;
+    const qreal current = hoverProperty ? m_hover : m_press;
+    animation->stop();
+    if (!m_animations) {
+        if (hoverProperty)
+            setHover(target);
+        else
+            setPress(target);
+        return;
+    }
+    animation->setStartValue(current);
     animation->setEndValue(target);
-    animation->setEasingCurve(QEasingCurve::OutCubic);
-    animation->start(QAbstractAnimation::DeleteWhenStopped);
+    animation->start();
 }
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -63,27 +84,27 @@ void IconButton::enterEvent(QEvent *event)
 {
     QPushButton::enterEvent(event);
     if (isEnabled())
-        animateTo("hover", 1.0);
+        animateTo(true, 1.0);
 }
 
 void IconButton::leaveEvent(QEvent *event)
 {
     QPushButton::leaveEvent(event);
-    animateTo("hover", 0.0);
-    animateTo("press", 0.0);
+    animateTo(true, 0.0);
+    animateTo(false, 0.0);
 }
 
 void IconButton::mousePressEvent(QMouseEvent *event)
 {
     QPushButton::mousePressEvent(event);
     if (isEnabled())
-        animateTo("press", 1.0);
+        animateTo(false, 1.0);
 }
 
 void IconButton::mouseReleaseEvent(QMouseEvent *event)
 {
     QPushButton::mouseReleaseEvent(event);
-    animateTo("press", 0.0);
+    animateTo(false, 0.0);
 }
 
 void IconButton::paintEvent(QPaintEvent * /*event*/)
@@ -94,24 +115,45 @@ void IconButton::paintEvent(QPaintEvent * /*event*/)
     // Animated highlight: fades in on hover, deepens while pressed, and a
     // checked toggle keeps a soft amber wash.
     const QRectF bounds = rect().adjusted(2, 2, -2, -2);
-    QColor wash = m_dark ? QColor(0xff, 0xff, 0xff) : QColor(0x14, 0x16, 0x1a);
+    const bool isClose = m_icon == Icon::Close;
+    if (m_circular && isEnabled()) {
+        // The circular gear: a real round button with a themed border,
+        // not a bare glyph floating in the toolbar.
+        painter.setPen(QPen(m_palette.border, 1.0));
+        QColor fill = m_palette.surfaceRaised;
+        if (m_hover > 0.001)
+            fill = m_palette.hover;
+        painter.setBrush(fill);
+        painter.drawEllipse(bounds);
+    }
+    QColor wash = m_palette.dark ? QColor(0xff, 0xff, 0xff)
+                                 : QColor(0x14, 0x16, 0x1a);
     const qreal strength = 0.10 * m_hover + 0.10 * m_press + (isChecked() ? 0.16 : 0.0);
-    if (strength > 0.001 && isEnabled()) {
+    if (strength > 0.001 && isEnabled() && !m_circular) {
         wash.setAlphaF(qMin(strength, 0.32));
-        if (isChecked())
-            wash = QColor(0xf5, 0xa6, 0x23, int(255 * qMin(strength, 0.32)));
+        if (isClose) {
+            // Window/popup X: red hover like Windows, colour only.
+            wash = m_palette.danger;
+            wash.setAlphaF(qMin(0.25 + 0.75 * m_hover, 1.0));
+        } else if (isChecked()) {
+            wash = m_palette.accent;
+            wash.setAlphaF(qMin(strength, 0.32));
+        }
         painter.setPen(Qt::NoPen);
         painter.setBrush(wash);
         painter.drawRoundedRect(bounds, 10, 10);
     }
 
-    const QColor ink = theme::iconColor(m_dark, isEnabled(), isChecked());
+    QColor ink = theme::iconColor(m_palette, isEnabled(), isChecked());
+    if (isClose && m_hover > 0.5 && isEnabled())
+        ink = QColor(0xff, 0xff, 0xff);
     QPen pen(ink, 1.9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
     painter.setPen(pen);
     painter.setBrush(Qt::NoBrush);
 
-    // Slight shrink while pressed sells the click.
-    const qreal scale = 1.0 - 0.08 * m_press;
+    // Slight shrink while pressed sells the click — except on the X,
+    // which stays perfectly still (fade/colour only).
+    const qreal scale = isClose ? 1.0 : 1.0 - 0.08 * m_press;
     painter.translate(rect().center());
     painter.scale(scale, scale);
     painter.translate(-rect().center());
@@ -205,6 +247,24 @@ void IconButton::paintEvent(QPaintEvent * /*event*/)
         painter.drawPath(head);
         break;
     }
+    case Icon::Flip: {
+        painter.drawLine(QPointF(c.x(), r.top() + 1), QPointF(c.x(), r.bottom() - 1));
+        QPainterPath left;
+        left.moveTo(c.x() - 3, r.top() + 4);
+        left.lineTo(c.x() - 9, c.y());
+        left.lineTo(c.x() - 3, r.bottom() - 4);
+        left.closeSubpath();
+        painter.setBrush(ink);
+        painter.drawPath(left);
+        painter.setBrush(Qt::NoBrush);
+        QPainterPath right;
+        right.moveTo(c.x() + 3, r.top() + 4);
+        right.lineTo(c.x() + 9, c.y());
+        right.lineTo(c.x() + 3, r.bottom() - 4);
+        right.closeSubpath();
+        painter.drawPath(right);
+        break;
+    }
     case Icon::Fullscreen: {
         const qreal l = r.left() + 1, t = r.top() + 1, rr = r.right() - 1, b = r.bottom() - 1;
         const qreal arm = 6;
@@ -255,15 +315,24 @@ void IconButton::paintEvent(QPaintEvent * /*event*/)
         break;
     }
     case Icon::Settings: {
-        // Gear: ring with eight teeth.
+        // Gear: eight short thick teeth around a ring with a hub hole —
+        // reads as a gear at toolbar size, not a sun.
+        painter.save();
+        QPen toothPen(ink, 3.2, Qt::SolidLine, Qt::RoundCap);
+        painter.setPen(toothPen);
         for (int i = 0; i < 8; ++i) {
             const qreal angle = i * 3.141592653589793 / 4.0;
-            const QPointF inner(c.x() + 6.0 * qCos(angle), c.y() + 6.0 * qSin(angle));
-            const QPointF outer(c.x() + 8.6 * qCos(angle), c.y() + 8.6 * qSin(angle));
+            const QPointF inner(c.x() + 5.4 * qCos(angle), c.y() + 5.4 * qSin(angle));
+            const QPointF outer(c.x() + 8.2 * qCos(angle), c.y() + 8.2 * qSin(angle));
             painter.drawLine(inner, outer);
         }
-        painter.drawEllipse(c, 5.6, 5.6);
-        painter.drawEllipse(c, 2.0, 2.0);
+        painter.setPen(pen);
+        painter.setBrush(Qt::NoBrush);
+        painter.drawEllipse(c, 5.8, 5.8);
+        painter.setBrush(ink);
+        painter.setPen(Qt::NoPen);
+        painter.drawEllipse(c, 2.1, 2.1);
+        painter.restore();
         break;
     }
     case Icon::Trash: {
