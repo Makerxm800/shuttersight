@@ -472,8 +472,8 @@ def build(style, width, weight_class, outdir):
     ps = 'ShutterSans-' + style
     fb.setupNameTable({
         'familyName': 'Shutter Sans', 'styleName': style,
-        'uniqueFontIdentifier': 'ShutterSans 1.0;' + ps,
-        'fullName': full, 'psName': ps, 'version': 'Version 1.000',
+        'uniqueFontIdentifier': 'ShutterSans 1.001;' + ps,
+        'fullName': full, 'psName': ps, 'version': 'Version 1.001',
         'copyright': 'Copyright 2026 Haidar (Makerxm800). '
                      'Original typeface created for ShutterSight.',
         'manufacturer': 'ShutterSight', 'designer': 'ShutterSight',
@@ -488,7 +488,31 @@ def build(style, width, weight_class, outdir):
                 fsType=0, sCapHeight=700, sxHeight=520,
                 achVendID='SHUT')
     os2 = fb.font['OS/2']
-    os2.fsSelection = 0x40 if style == 'Regular' else (0x20 if style == 'Bold' else 0)
+    os2.version = 4  # fsSelection USE_TYPO_METRICS needs OS/2 v4+
+    # USE_TYPO_METRICS (0x80) so Windows/DirectWrite uses the typo
+    # ascender/descender instead of the Win metrics; plus the style bit.
+    # Missing this (and zero unicode/codepage ranges) is the kind of
+    # table sloppiness strict Windows font stacks reject or misrender.
+    os2.fsSelection = 0x80 | (0x40 if style == 'Regular'
+                              else (0x20 if style == 'Bold' else 0))
+    os2.ulUnicodeRange1 = (1 << 0) | (1 << 1) | (1 << 2)  # Latin + Latin-1 + Ext-A
+    os2.ulUnicodeRange2 = 0
+    os2.ulUnicodeRange3 = 0
+    os2.ulUnicodeRange4 = 0
+    os2.ulCodePageRange1 = 1 << 0  # Windows-1252 Latin 1
+    os2.ulCodePageRange2 = 0
+    panose = os2.panose
+    panose.bFamilyType = 2   # Latin Text
+    panose.bSerifStyle = 11  # Normal Sans
+    panose.bWeight = 5 if style == 'Regular' else (6 if style == 'SemiBold' else 8)
+    panose.bProportion = 2
+    panose.bContrast = 2
+    panose.bStrokeVariation = 2
+    panose.bArmStyle = 2
+    panose.bLetterForm = 2
+    panose.bMidline = 2
+    panose.bXHeight = 4
+    fb.font['head'].fontRevision = 1.001
     if style == 'Bold':
         fb.font['head'].macStyle = 1
     fb.setupPost()
