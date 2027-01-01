@@ -339,7 +339,7 @@ void applyWindowFrame(QWidget *window, const Palette &p)
     const id stringClass = objc_getClass("NSString");
     if (!appearanceClass || !stringClass)
         return;
-    const id name = reinterpret_cast<id (*)(id, 
+    const id name = reinterpret_cast<id (*)(id,  SEL, const char *)>(objc_msgSend)(
         stringClass, sel_registerName("stringWithUTF8String:"),
         p.dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua");
     if (!name)
