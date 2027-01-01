@@ -329,25 +329,25 @@ void applyWindowFrame(QWidget *window, const Palette &p)
     setAttribute(hwnd, 36, &text, sizeof(text));       // DWMWA_TEXT_COLOR
 #elif defined(Q_OS_MACOS)
     // [NSWindow setAppearance: [NSAppearance appearanceNamed: ...]]
-    const id nsView = reinterpret_cast<id>(window->winId());
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen")) return; const id nsView = reinterpret_cast<id>(window->winId());
     if (!nsView)
         return;
-    const id nsWindow = objc_msgSend(nsView, sel_registerName("window"));
+    const id nsWindow = reinterpret_cast<id (*)(id, SEL)>(objc_msgSend)(nsView, sel_registerName("window"));
     if (!nsWindow)
         return;
     const id appearanceClass = objc_getClass("NSAppearance");
     const id stringClass = objc_getClass("NSString");
     if (!appearanceClass || !stringClass)
         return;
-    const id name = objc_msgSend(
+    const id name = reinterpret_cast<id (*)(id, 
         stringClass, sel_registerName("stringWithUTF8String:"),
         p.dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua");
     if (!name)
         return;
-    const id appearance = objc_msgSend(
+    const id appearance = reinterpret_cast<id (*)(id, SEL, id)>(objc_msgSend)(
         appearanceClass, sel_registerName("appearanceNamed:"), name);
     if (appearance)
-        objc_msgSend(nsWindow, sel_registerName("setAppearance:"), appearance);
+        reinterpret_cast<void (*)(id, SEL, id)>(objc_msgSend)(nsWindow, sel_registerName("setAppearance:"), appearance);
 #else
     Q_UNUSED(p);
 #endif
