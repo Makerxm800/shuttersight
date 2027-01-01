@@ -4,12 +4,28 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    # Docs-only pushes don't need four platform builds. (A release tag
+    # points at a code commit, so it is never docs-only.)
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - "LICENSE"
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - "LICENSE"
   workflow_dispatch:
 
 permissions:
   contents: write
+
+# A newer push supersedes a queued/running branch build instead of
+# making anyone watch a stale queue. Release tags are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build:
@@ -31,13 +47,13 @@ jobs:
             qt_arch: clang_64
             artifact: ShutterSight-macos
           - name: Linux x64
-            os: ubuntu-22.04
+            os: ubuntu-24.04
             qt_arch: linux_gcc_64
             artifact: ShutterSight-linux-x64
 
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -53,7 +69,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgl1-mesa-dev libxkbcommon-x11-0 \
             libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
-            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 xvfb
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 xvfb patchelf
 
       - name: Configure
         shell: bash
@@ -78,51 +94,118 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          # Stage the app (windeployqt + Qt plugins + the MSVC runtime DLLs)
-          # and compile the Inno Setup installer from that staging folder.
-          powershell -ExecutionPolicy Bypass -File packaging\make-installer.ps1 -NoBuild
-          # The same self-contained staging folder becomes the portable zip.
-          Compress-Archive -Path dist\stage\* -DestinationPath ${{ matrix.artifact }}.zip -Force
-          Copy-Item dist\ShutterSight-Setup-*.exe .
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item build/Release/ShutterSight.exe package/
+          # --compiler-runtime is the fix for the v2.0.1 open-then-close
+          # crash: without it the zip had no MSVCP140/VCRUNTIME140 DLLs,
+          # so on a PC without the VC++ redistributable the Windows
+          # loader killed the exe before main() ever ran.
+          windeployqt --release --compiler-runtime --no-translations package/ShutterSight.exe
+          # Gate: fail loudly if anything the exe imports is missing.
+          # (The runner has the VC++ runtime installed system-wide, so
+          # merely launching here would NOT catch a missing bundle.)
+          $required = @(
+            "ShutterSight.exe", "Qt6Core.dll", "Qt6Gui.dll",
+            "Qt6Widgets.dll", "Qt6Network.dll",
+            "platforms/qwindows.dll", "imageformats/qjpeg.dll",
+            "imageformats/qwebp.dll", "imageformats/qgif.dll",
+            "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+          $missing = $required | Where-Object {
+            -not (Test-Path (Join-Path "package" $_)) }
+          if ($missing) {
+            Write-Host "Missing from Windows package: $missing"
+            Get-ChildItem -Recurse package | ForEach-Object { $_.FullName }
+            exit 1
+          }
+          Get-ChildItem -Recurse package | ForEach-Object {
+            $_.FullName.Replace("$PWD\package\", "") }
+          # Packaged startup smoke: window must come up and stay up.
+          $proc = Start-Process -FilePath "package/ShutterSight.exe" `
+            -ArgumentList "--smoke-test" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            Write-Host "Packaged exe smoke test failed: $($proc.ExitCode)"
+            exit 1
+          }
+          Compress-Archive -Path package/* -DestinationPath ${{ matrix.artifact }}.zip -Force
 
       - name: Package (macOS)
         if: runner.os == 'macOS'
         run: |
           macdeployqt build/ShutterSight.app -dmg
+          test -d build/ShutterSight.app/Contents/Frameworks/QtWidgets.framework
+          test -f build/ShutterSight.app/Contents/PlugIns/platforms/libqcocoa.dylib
+          timeout 60 ./build/ShutterSight.app/Contents/MacOS/ShutterSight --smoke-test
           mv build/ShutterSight.dmg ${{ matrix.artifact }}.dmg
 
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
-          mkdir -p package
+          # Bundle Qt itself (libs + plugins) so the tarball runs
+          # without a system Qt — v2.0.1 shipped a bare binary that
+          # could not start on a machine without Qt installed.
+          # Common X11/OpenGL system libraries are still required.
+          mkdir -p package/lib package/platforms package/imageformats \
+            package/iconengines package/styles package/tls \
+            package/networkinformation package/generic
           cp build/ShutterSight package/
+          QT_PREFIX="$(qmake -query QT_INSTALL_PREFIX)"
+          QT_LIBS="$(qmake -query QT_INSTALL_LIBS)"
+          QT_PLUGINS="$(qmake -query QT_INSTALL_PLUGINS)"
+          echo "Qt prefix: $QT_PREFIX"
+          for lib in Core Gui Widgets Network Svg DBus XcbQpa OpenGL; do
+            cp -a "$QT_LIBS/libQt6${lib}.so"* package/lib/ 2>/dev/null || true
+          done
+          # QtCore links ICU; without these the bundled package still
+          # cannot start on a machine with no system Qt/ICU match.
+          cp -a "$QT_LIBS"/libicu*.so* package/lib/ 2>/dev/null || true
+          cp -a "$QT_PLUGINS/platforms/libqxcb.so" package/platforms/
+          cp -a "$QT_PLUGINS"/imageformats/*.so package/imageformats/ 2>/dev/null || true
+          cp -a "$QT_PLUGINS"/iconengines/*.so package/iconengines/ 2>/dev/null || true
+          cp -a "$QT_PLUGINS"/styles/*.so package/styles/ 2>/dev/null || true
+          cp -a "$QT_PLUGINS"/tls/*.so package/tls/ 2>/dev/null || true
+          cp -a "$QT_PLUGINS"/networkinformation/*.so package/networkinformation/ 2>/dev/null || true
+          cp -a "$QT_PLUGINS"/generic/*.so package/generic/ 2>/dev/null || true
+          printf '[Paths]\nPrefix=.\nLibraries=lib\nPlugins=.\n' > package/qt.conf
+          # Plugins must find the bundled Qt in ../lib (the binary's own
+          # $ORIGIN/lib rpath does not cover dlopen'ed plugins).
+          for plugin in package/platforms/*.so package/imageformats/*.so \
+                        package/iconengines/*.so package/styles/*.so \
+                        package/tls/*.so package/networkinformation/*.so \
+                        package/generic/*.so; do
+            [ -f "$plugin" ] && patchelf --set-rpath '$ORIGIN/../lib' "$plugin"
+          done
           cp packaging/shuttersight.desktop package/
           cp assets/shuttersight.svg package/
+          # Gate + packaged startup smoke under a real (virtual) display.
+          test -f package/lib/libQt6Widgets.so.6
+          test -f package/platforms/libqxcb.so
+          test -f package/imageformats/libqjpeg.so
+          find package -type f | sort
+          xvfb-run -a ./package/ShutterSight --smoke-test
           tar -czf ${{ matrix.artifact }}.tar.gz -C package .
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: |
             *.zip
             *.dmg
             *.tar.gz
-            ShutterSight-Setup-*.exe
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 30
 
   windows-x86:
     # 32-bit build for low-end laptops. Qt 6 ships no official 32-bit
     # Windows binaries, so this job uses Qt 5.15 (code is compatible).
     name: Windows x86 (32-bit)
-# windows-2022 (VS2022), not windows-latest: Qt 5.15.2 headers use
+    # windows-2022 (VS2022), not windows-latest: Qt 5.15.2 headers use
     # stdext::checked_array_iterator, removed from the newest MSVC STL,
     # so the build fails with 'stdext': identifier not found on VS2026.
     runs-on: windows-2022
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Qt 5.15 (32-bit)
         uses: jurplel/install-qt-action@v4
@@ -148,22 +231,46 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force package | Out-Null
           Copy-Item build/Release/ShutterSight.exe package/
-          windeployqt --release --no-translations package/ShutterSight.exe
+          # --compiler-runtime: bundle MSVCP140/VCRUNTIME140 (see the
+          # x64 job — this was the open-then-close crash).
+          windeployqt --release --compiler-runtime --no-translations package/ShutterSight.exe
+          $required = @(
+            "ShutterSight.exe", "Qt5Core.dll", "Qt5Gui.dll",
+            "Qt5Widgets.dll", "Qt5Network.dll",
+            "platforms/qwindows.dll", "imageformats/qjpeg.dll",
+            "imageformats/qwebp.dll",
+            "msvcp140.dll", "vcruntime140.dll")
+          $missing = $required | Where-Object {
+            -not (Test-Path (Join-Path "package" $_)) }
+          if ($missing) {
+            Write-Host "Missing from Windows x86 package: $missing"
+            Get-ChildItem -Recurse package | ForEach-Object { $_.FullName }
+            exit 1
+          }
+          Get-ChildItem -Recurse package | ForEach-Object {
+            $_.FullName.Replace("$PWD\package\", "") }
+          $proc = Start-Process -FilePath "package/ShutterSight.exe" `
+            -ArgumentList "--smoke-test" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) {
+            Write-Host "Packaged exe smoke test failed: $($proc.ExitCode)"
+            exit 1
+          }
           Compress-Archive -Path package/* -DestinationPath ShutterSight-windows-x86.zip -Force
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ShutterSight-windows-x86
           path: ShutterSight-windows-x86.zip
+          if-no-files-found: error
           retention-days: 30
 
   screenshots:
     name: UI screenshots
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -189,9 +296,6 @@ jobs:
       - name: Capture screenshots
         run: |
           mkdir -p demo-photos screenshots
-          # /usr/bin/python3 is the apt python that python3-pil installs
-          # into; plain `python3` can resolve to the Qt installer's
-          # hosted Python, which has no PIL and fails instantly.
           /usr/bin/python3 - <<'PY'
           from PIL import Image, ImageDraw
           import math
@@ -213,13 +317,16 @@ jobs:
           ./build/ShutterSight --theme=dark --screenshot=screenshots/viewer-dark.png demo-photos/photo-1.png
           ./build/ShutterSight --theme=dark --show-info --screenshot=screenshots/viewer-dark-info.png demo-photos/photo-2.png
           ./build/ShutterSight --theme=light --show-info --screenshot=screenshots/viewer-light.png demo-photos/photo-2.png
+          ./build/ShutterSight --theme=dark --app-style=crimson --screenshot=screenshots/viewer-crimson.png demo-photos/photo-3.png
+          ./build/ShutterSight --theme=dark --show-settings --screenshot=screenshots/settings.png demo-photos/photo-1.png
           ./build/ShutterSight --theme=dark --screenshot=screenshots/empty-state.png
 
       - name: Upload screenshots
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ui-screenshots
           path: screenshots/*.png
+          if-no-files-found: error
           retention-days: 30
 
   release:
@@ -229,17 +336,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download packages
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
 
+      - name: Verify exactly the promised assets
+        run: |
+          ls -lh release-assets
+          count=$(find release-assets -type f | wc -l)
+          echo "Release asset count: $count (expected 4)"
+          test "$count" -eq 4
+          for f in ShutterSight-windows-x64.zip ShutterSight-windows-x86.zip \
+                   ShutterSight-macos.dmg ShutterSight-linux-x64.tar.gz; do
+            test -s "release-assets/$f" || { echo "Missing $f"; exit 1; }
+          done
+
       - name: Publish GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: false
+          fail_on_unmatched_files: true
           files: |
-            release-assets/*.zip
-            release-assets/*.dmg
-            release-assets/*.tar.gz
-            release-assets/ShutterSight-Setup-*.exe
+            release-assets/ShutterSight-windows-x64.zip
+            release-assets/ShutterSight-windows-x86.zip
+            release-assets/ShutterSight-macos.dmg
+            release-assets/ShutterSight-linux-x64.tar.gz
