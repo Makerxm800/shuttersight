@@ -100,7 +100,7 @@ jobs:
           # crash: without it the zip had no MSVCP140/VCRUNTIME140 DLLs,
           # so on a PC without the VC++ redistributable the Windows
           # loader killed the exe before main() ever ran.
-          windeployqt --release --compiler-runtime --no-translations package/ShutterSight.exe
+          windeployqt --release --compiler-runtime --no-translations package/ShutterSight.exe; $crt = Get-ChildItem -Path "C:\Program Files\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT", "C:\Program Files (x86)\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1; if (-not $crt) { throw "VC++ x64 redistributable directory not found" }; Copy-Item "$($crt.FullName)\msvcp140.dll", "$($crt.FullName)\vcruntime140.dll", "$($crt.FullName)\vcruntime140_1.dll" package/
           # Gate: fail loudly if anything the exe imports is missing.
           # (The runner has the VC++ runtime installed system-wide, so
           # merely launching here would NOT catch a missing bundle.)
@@ -233,7 +233,7 @@ jobs:
           Copy-Item build/Release/ShutterSight.exe package/
           # --compiler-runtime: bundle MSVCP140/VCRUNTIME140 (see the
           # x64 job — this was the open-then-close crash).
-          windeployqt --release --compiler-runtime --no-translations package/ShutterSight.exe
+          windeployqt --release --compiler-runtime --no-translations package/ShutterSight.exe; $crt = Get-ChildItem -Path "C:\Program Files\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x86\Microsoft.VC*.CRT", "C:\Program Files (x86)\Microsoft Visual Studio\*\*\VC\Redist\MSVC\*\x86\Microsoft.VC*.CRT" -Directory -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1; if (-not $crt) { throw "VC++ x86 redistributable directory not found" }; Copy-Item "$($crt.FullName)\msvcp140.dll", "$($crt.FullName)\vcruntime140.dll" package/
           $required = @(
             "ShutterSight.exe", "Qt5Core.dll", "Qt5Gui.dll",
             "Qt5Widgets.dll", "Qt5Network.dll",
